@@ -68,6 +68,7 @@ import type {
   PaymentMethod,
   Session,
   SessionReceipt,
+  SessionReceiptBarItem,
 } from '../../types';
 import {
   formatDateTime,
@@ -238,6 +239,43 @@ const computeTotals = (
   };
 };
 
+/* --------------------------------------------------------- Bar pozitsiyalari */
+
+/**
+ * "Bar summasi" ostidagi ro'yxat: mijoz nima olganini kassir ko'rib, aytib bera olsin.
+ * Pozitsiyalar yig'indisi bar summasiga teng bo'lmasa (masalan, oflayn kesh yoki
+ * buyurtma hozirgina o'zgargan) ro'yxat chiqmaydi — noto'g'ri raqam ko'rsatilmasin.
+ */
+const BarItemsList = ({
+  items,
+  barAmount,
+}: {
+  items: SessionReceiptBarItem[] | null | undefined;
+  barAmount: number;
+}) => {
+  const { t } = useTranslation();
+  if (!items || items.length === 0) return null;
+  const sum = items.reduce((acc, item) => acc + item.subtotal, 0);
+  if (Math.abs(sum - barAmount) > 0.5) return null;
+  return (
+    <ul className="checkout-bar-items" aria-label={t('tables.barItemsTitle')}>
+      {items.map((item) => (
+        <li key={item.productId}>
+          <span className="checkout-bar-items__name">
+            {item.name || t('orders.unknownProduct', { id: item.productId })}
+          </span>
+          <span className="checkout-bar-items__qty tabular-nums">
+            {item.price !== null
+              ? `${item.quantity} × ${formatNumber(item.price)}`
+              : `× ${item.quantity}`}
+          </span>
+          <span className="checkout-bar-items__sum tabular-nums">{formatNumber(item.subtotal)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+};
+
 /* --------------------------------------------------------- Jonli chek paneli */
 
 interface LiveReceiptProps {
@@ -245,6 +283,8 @@ interface LiveReceiptProps {
   timing: SessionTiming;
   segments: SegmentLike[];
   barAmount: number;
+  /** Bar pozitsiyalari (server chekidan) — "Bar summasi" ostida */
+  barItems?: SessionReceiptBarItem[];
   fallbackPrice: number;
   discount: number;
   adjustment: number;
@@ -278,6 +318,7 @@ const LiveReceipt = memo(
     timing,
     segments,
     barAmount,
+    barItems,
     fallbackPrice,
     discount,
     adjustment,
@@ -395,6 +436,7 @@ const LiveReceipt = memo(
           <Text type="secondary">{t('tables.barAmount')}</Text>
           <MoneyText amount={totals.barAmount} currency={currency} size="md" />
         </div>
+        <BarItemsList items={barItems} barAmount={totals.barAmount} />
         {(totals.discount > 0 || adjustment !== 0) && (
           <div style={rowStyle}>
             <Text type="secondary">{t('tables.gross')}</Text>
@@ -1280,6 +1322,7 @@ const CheckoutDrawer = ({
           <Text type="secondary">{t('tables.barAmount')}</Text>
           <MoneyText amount={result.barAmount} currency={currency} size="md" />
         </div>
+        <BarItemsList items={receipt?.barItems} barAmount={result.barAmount} />
         {result.discount > 0 && (
           <div style={rowStyle}>
             <Text type="secondary">{t('common.discount')}</Text>
@@ -1456,6 +1499,7 @@ const CheckoutDrawer = ({
             timing={timing}
             segments={segments}
             barAmount={receipt.barAmount}
+            barItems={receipt.barItems}
             fallbackPrice={fallbackPrice}
             discount={discount}
             adjustment={adjustmentAmount}

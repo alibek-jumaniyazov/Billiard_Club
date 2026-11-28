@@ -233,6 +233,12 @@ button.tables-overview__metric:hover { background: var(--bg2); }
 .table-checkout-drawer .ant-input:not(textarea), .table-checkout-drawer .ant-select { min-height: 44px; }
 .table-checkout-total { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--border-base); }
 .table-checkout-total > span:first-child { color: var(--text-secondary); font-size: 13px; }
+/* Hisob-kitob: "Bar summasi" ostidagi pozitsiyalar */
+.checkout-bar-items { list-style: none; margin: -2px 0 2px; padding: 2px 0 2px 12px; border-left: 2px solid var(--border-base); display: flex; flex-direction: column; gap: 3px; max-height: 168px; overflow-y: auto; }
+.checkout-bar-items li { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(64px, auto); align-items: baseline; gap: 10px; font-size: 12.5px; color: var(--text-secondary); }
+.checkout-bar-items__name { overflow-wrap: anywhere; color: var(--text-primary); }
+.checkout-bar-items__qty { white-space: nowrap; }
+.checkout-bar-items__sum { text-align: right; white-space: nowrap; }
 @media (max-width: 900px) { .table-pos-products { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tables-result-count { display: none; } }
 @media (max-width: 600px) {
   .tables-money { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

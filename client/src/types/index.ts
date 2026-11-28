@@ -620,6 +620,16 @@ export interface BarSaleResult {
 }
 
 /** Chek oldindan ko'rish (GET /sessions/:id/receipt) — live yoki yakunlangan */
+export interface SessionReceiptBarItem {
+  productId: number;
+  /** Mahsulot o'chirilgan bo'lsa null */
+  name: string | null;
+  quantity: number;
+  /** Birlik narxi; mahsulot turli narxda qo'shilgan bo'lsa null */
+  price: number | null;
+  subtotal: number;
+}
+
 export interface SessionReceipt {
   serverNow: string;
   sessionId: number;
@@ -642,6 +652,8 @@ export interface SessionReceipt {
   /** Aniq sekundlik stol summasi */
   tableAmountExact?: number;
   barAmount: number;
+  /** Bar pozitsiyalari (bekor qilinmagan buyurtmalar, mahsulot bo'yicha jamlangan) */
+  barItems?: SessionReceiptBarItem[];
   /** Faqat yakunlangan chekda */
   adjustmentAmount?: number;
   adjustmentReason?: string | null;

@@ -234,6 +234,8 @@ export class SessionsService {
     });
 
     const now = new Date();
+    // Kassa oynasida "Bar summasi" ostida nima olingani ko'rinsin
+    const barItems = await this.receiptBarItems(clubId, id);
 
     if (session.status === SessionStatus.COMPLETED || session.status === SessionStatus.CANCELLED) {
       return {
@@ -252,6 +254,7 @@ export class SessionsService {
         tableRounding: session.tableRounding,
         tableAmountExact: round2(session.tableAmount - session.tableRounding),
         barAmount: session.barAmount,
+        barItems,
         adjustmentAmount: session.adjustmentAmount,
         adjustmentReason: session.adjustmentReason,
         totalAmount: session.totalAmount,
@@ -309,9 +312,34 @@ export class SessionsService {
       tableRounding: settled.rounding,
       tableAmountExact: tableAmount,
       barAmount,
+      barItems,
       grossAmount: round2(settled.amount + barAmount),
       segments: segmentItems ?? segments,
     };
+  }
+
+  /**
+   * O'yinning bar pozitsiyalari — bekor qilinmagan buyurtmalardan, mahsulot bo'yicha
+   * jamlangan (birinchi qo'shilgan tartibda). Mahsulot turli narxda qo'shilgan bo'lsa
+   * birlik narxi `null` (faqat jami ko'rsatiladi). Mahsulot o'chirilgan bo'lsa nomi null.
+   */
+  private async receiptBarItems(clubId: number, sessionId: number): Promise<
+    Array<{ productId: number; name: string | null; quantity: number; price: number | null; subtotal: number }>
+  > {
+    const rows = (await this.dataSource.query(
+      `SELECT oi."productId", MIN(p.name) AS name,
+              SUM(oi.quantity)::int AS quantity,
+              CASE WHEN MIN(oi.price) = MAX(oi.price) THEN MIN(oi.price)::float END AS price,
+              SUM(oi.subtotal)::float AS subtotal
+         FROM order_items oi
+         JOIN orders o ON o.id = oi."orderId"
+         LEFT JOIN products p ON p.id = oi."productId"
+        WHERE o."clubId" = $1 AND o."sessionId" = $2 AND o.status <> 'cancelled'
+        GROUP BY oi."productId"
+        ORDER BY MIN(oi.id)`,
+      [clubId, sessionId],
+    )) as Array<{ productId: number; name: string | null; quantity: number; price: number | null; subtotal: number }>;
+    return rows.map((row) => ({ ...row, subtotal: round2(row.subtotal) }));
   }
 
   /**

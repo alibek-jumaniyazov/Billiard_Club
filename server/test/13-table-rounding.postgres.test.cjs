@@ -247,3 +247,37 @@ test('baza ruxsat etilmagan qadamni qabul qilmaydi', { timeout: 20000 }, async (
     (err) => err?.driverError?.code === '23514' || err?.code === '23514',
   );
 });
+
+test('hisob-kitob chekida bar pozitsiyalari: jamlangan, bekor qilingan buyurtma kirmaydi', { timeout: 20000 }, async () => {
+  const ctx = await fixture({ step: 0 });
+  const started = await ctx.service.start(ctx.club.id, ctx.user, { tableId: ctx.table.id });
+  const one = async (sql, params) => (await database.query(sql, params))[0];
+  const category = (await one(`INSERT INTO categories ("clubId", name) VALUES ($1, 'Bar') RETURNING id`, [ctx.club.id])).id;
+  const product = async (name, price) =>
+    (await one(`INSERT INTO products ("clubId", "categoryId", name, price, stock) VALUES ($1, $2, $3, $4, 100) RETURNING id`, [ctx.club.id, category, name, price])).id;
+  const burger = await product('Burger', 28000);
+  const cola = await product('Coca-Cola', 8000);
+  const order = async (status, items) => {
+    const id = (await one(
+      `INSERT INTO orders ("clubId", "sessionId", "tableId", status, "totalAmount") VALUES ($1, $2, $3, $4, 0) RETURNING id`,
+      [ctx.club.id, started.id, ctx.table.id, status],
+    )).id;
+    for (const [productId, quantity, price] of items) {
+      await database.query(
+        `INSERT INTO order_items ("orderId", "productId", quantity, price, subtotal) VALUES ($1, $2, $3, $4, $5)`,
+        [id, productId, quantity, price, quantity * price],
+      );
+    }
+  };
+  await order('open', [[cola, 2, 8000], [burger, 1, 28000]]);
+  await order('cancelled', [[burger, 5, 28000]]);
+  await order('closed', [[cola, 1, 9000]]); // narx o'zgargan — birlik narxi null bo'ladi
+  await database.query(`UPDATE sessions SET "barAmount" = 53000 WHERE id = $1`, [started.id]);
+
+  const live = await ctx.service.receipt(ctx.club.id, started.id);
+  assert.equal(live.barAmount, 53000);
+  assert.deepEqual(
+    live.barItems.map((i) => [i.name, i.quantity, i.price, i.subtotal]),
+    [['Coca-Cola', 3, null, 25000], ['Burger', 1, 28000, 28000]],
+  );
+});
