@@ -93,6 +93,9 @@ interface ChatCardProps {
 const ChatCard = ({ chat, onChange, onTest, onSend, onRemove, busy }: ChatCardProps) => {
   const { t } = useTranslation();
   const group = chat.chatType !== 'private';
+  // BARQAROR qiymat: rc-picker `value` obyekti o'zgarsa tanlanayotgan vaqtni qayta
+  // tiklaydi — har chizilishda yangi dayjs berilsa soat/daqiqa tanlovi "yo'qolardi"
+  const reportTime = useMemo(() => dayjs(chat.reportTime, 'HH:mm'), [chat.reportTime]);
   const status = chat.isActive
     ? { color: 'success', label: t('telegram.statusActive') }
     : chat.inactiveReason === 'blocked'
@@ -131,11 +134,13 @@ const ChatCard = ({ chat, onChange, onTest, onSend, onRemove, busy }: ChatCardPr
               <Text>{t('telegram.reportTime')}</Text>
             </div>
             <TimePicker
-              value={dayjs(chat.reportTime, 'HH:mm')}
+              value={reportTime}
               format="HH:mm"
               minuteStep={5}
               allowClear={false}
-              needConfirm={false}
+              // Soat va daqiqa tanlanib «OK» bilan tasdiqlanadi (Sozlamalar sahifasidagidek)
+              showNow={false}
+              aria-label={t('telegram.reportTime')}
               disabled={!chat.dailyReport}
               onChange={(value) => value && onChange(chat, { reportTime: value.format('HH:mm') })}
             />
