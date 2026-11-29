@@ -36,10 +36,10 @@ export const OG_IMAGE: Record<SeoLang, string> = {
 export const SITE_ALT_NAMES = ['Bilyard Club', 'BilliardClub', 'billiardclub.uz'] as const;
 
 export const CONTACT = {
-  email: 'avilab.com@gmail.com',
+  email: 'alibekjumaniyazov007@gmail.com',
   phone: '+998886003230',
   telegram: 'https://t.me/alibek_jumaniyazov',
-  instagram: 'https://www.instagram.com/avilab.uz',
+  instagram: 'https://www.instagram.com/billiardclub.uz',
 } as const;
 
 /**

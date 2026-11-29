@@ -10,7 +10,6 @@ import {
   SUPPORT_INSTAGRAM,
   SUPPORT_PHONE,
   SUPPORT_TELEGRAM,
-  VENDOR_NAME,
 } from '../constants';
 import { BrandLogo } from '../components/ui';
 import { useDocumentHead } from '../hooks/useDocumentHead';
@@ -424,9 +423,12 @@ const Landing = () => {
                     <span className="lp-footer__dot" aria-hidden>
                       ·
                     </span>
-                    {t('landing.footerBuiltBy')}{' '}
-                    <a href={SUPPORT_TELEGRAM} target="_blank" rel="noreferrer noopener">
-                      {VENDOR_NAME}
+                    <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
+                    <span className="lp-footer__dot" aria-hidden>
+                      ·
+                    </span>
+                    <a href={SUPPORT_INSTAGRAM} target="_blank" rel="noreferrer noopener">
+                      {instagramHandle}
                     </a>
                   </p>
                   <div className="lp-footer__tools">

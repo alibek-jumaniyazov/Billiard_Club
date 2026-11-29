@@ -512,7 +512,6 @@ export default {
     footerHelp: 'Yordam',
     footerTop: 'Yuqoriga',
     footerLegal: '© {{year}} Billiard Club. Barcha huquqlar himoyalangan.',
-    footerBuiltBy: 'Ishlab chiquvchi',
   },
   ru: {
     // SEO meta (useDocumentHead + статический <head> при сборке: vite-plugin-seo.ts)
@@ -1014,6 +1013,5 @@ export default {
     footerHelp: 'Помощь',
     footerTop: 'Наверх',
     footerLegal: '© {{year}} Billiard Club. Все права защищены.',
-    footerBuiltBy: 'Разработчик',
   },
 };

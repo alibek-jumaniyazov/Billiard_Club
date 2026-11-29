@@ -70,7 +70,7 @@ if (mode === 'release' && !existsSync(keystoreProps)) {
     '-storetype', 'PKCS12',
     '-alias', 'billiardclub',
     '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000',
-    '-dname', 'CN=Billiard Club, O=avilab.uz, C=UZ',
+    '-dname', 'CN=Billiard Club, O=billiardclub.uz, C=UZ',
     '-storepass', password, '-keypass', password,
   ], { stdio: 'ignore', env });
   writeFileSync(keystoreProps, [

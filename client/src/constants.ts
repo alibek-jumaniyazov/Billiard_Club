@@ -275,11 +275,9 @@ export const SUPPORT_TELEGRAM =
 
 /** Aloqa emaili (landing kontakt bo'limi) */
 export const SUPPORT_EMAIL =
-  import.meta.env.VITE_SUPPORT_EMAIL || 'avilab.com@gmail.com';
+  import.meta.env.VITE_SUPPORT_EMAIL || 'alibekjumaniyazov007@gmail.com';
 
-/** Instagram sahifasi (footer / kontakt) */
+/** Instagram sahifasi — @billiardclub.uz (footer / kontakt) */
 export const SUPPORT_INSTAGRAM =
-  import.meta.env.VITE_SUPPORT_INSTAGRAM || 'https://www.instagram.com/avilab.uz';
+  import.meta.env.VITE_SUPPORT_INSTAGRAM || 'https://www.instagram.com/billiardclub.uz';
 
-/** Ishlab chiquvchi / operator brendi (footer atribusiyasi) */
-export const VENDOR_NAME = 'avilab.uz';

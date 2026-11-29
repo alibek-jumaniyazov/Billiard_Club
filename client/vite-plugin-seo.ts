@@ -199,12 +199,13 @@ const pick = (lang: SeoLang, keys: string[]) => keys.map((k) => fill(LANDING[lan
 const contactBlock = (lang: SeoLang) => {
   const t = LANDING[lang];
   const telegram = CONTACT.telegram.replace(/^https?:\/\/t\.me\//, '@');
+  const instagram = CONTACT.instagram.replace(/^https?:\/\/(www\.)?instagram\.com\//, '@').replace(/\/$/, '');
   const phone = '+998 88 600 32 30';
   return `<section id="contact"><h2>${esc(fill(t.contactTitle))}</h2><p>${esc(fill(t.contactSubtitle))}</p><ul>
 <li>Telegram: <a href="${CONTACT.telegram}">${esc(telegram)}</a></li>
 <li>${esc(fill(t.contactPhoneTitle))}: <a href="tel:${CONTACT.phone}">${phone}</a></li>
 <li>Email: <a href="mailto:${CONTACT.email}">${CONTACT.email}</a></li>
-<li>Instagram: <a href="${CONTACT.instagram}">@avilab.uz</a></li>
+<li>Instagram: <a href="${CONTACT.instagram}">${esc(instagram)}</a></li>
 </ul></section>`;
 };
 
