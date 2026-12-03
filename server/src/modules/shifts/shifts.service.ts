@@ -236,7 +236,7 @@ export class ShiftsService {
            WHERE dp."clubId" = $1 AND dp."createdAt" >= $2 AND dp."createdAt" < $3) AS "debtPayments",
          (SELECT COALESCE(SUM(d."totalDebt"), 0)::float FROM debts d
            LEFT JOIN sessions s ON s.id = d."sessionId"
-           WHERE d."clubId" = $1
+           WHERE d."clubId" = $1 AND d."source" <> 'manual'
              AND COALESCE(s."endTime", d."createdAt") >= $2 AND COALESCE(s."endTime", d."createdAt") < $3) AS "debtsCreated",
          (SELECT COALESCE(SUM(e."amount"), 0)::float FROM expenses e
            WHERE e."clubId" = $1 AND e."createdAt" >= $2 AND e."createdAt" < $3) AS "expenses",

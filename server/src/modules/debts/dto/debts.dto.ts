@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsEnum,
   IsIn,
   IsInt,
@@ -7,6 +8,7 @@ import {
   IsOptional,
   IsPositive,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -33,6 +35,50 @@ export class PayDebtDto extends OfflineStampDto {
   @IsOptional()
   @IsEnum(PaymentMethod)
   paymentMethod?: PaymentMethod;
+}
+
+/**
+ * QO'LDA QARZ KIRITISH — eski (qog'oz) daftardagi qarzni tizimga ko'chirish.
+ * Mijoz ro'yxatdan (`customerId`) yoki ism (+ telefon) bilan; sana — daftardagi.
+ */
+export class CreateManualDebtDto {
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Type(() => Number)
+  customerId?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  customerName?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  customerPhone?: string;
+
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @IsPositive()
+  @Max(MAX_MONEY)
+  @Type(() => Number)
+  amount: number;
+
+  /** Qarz paydo bo'lgan sana 'YYYY-MM-DD' (klub vaqti bo'yicha bugundan keyin emas); bo'lmasa — bugun */
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  incurredOn?: string;
+
+  /** Izoh: nima uchun qarz (masalan, "2 soat o'yin va choy") */
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  description?: string;
+
+  /** "Ehtimol takror" ogohlantirishidan keyin xodim baribir qo'shishni tasdiqladi */
+  @IsOptional()
+  @IsBoolean()
+  allowDuplicate?: boolean;
 }
 
 /** Undirilmagan qarzni hisobdan chiqarish — sabab audit jurnaliga tushadi */

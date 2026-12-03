@@ -30,6 +30,7 @@ import {
   ExclamationCircleOutlined,
   DollarOutlined,
   HistoryOutlined,
+  PlusOutlined,
   ReloadOutlined,
   WalletOutlined,
 } from '@ant-design/icons';
@@ -65,6 +66,8 @@ import { TOKENS } from '../theme/tokens';
 import type { Debt, DebtPayment, PaymentMethod } from '../types';
 import { formatMoney } from '../utils/format';
 import { isFormValidationError } from '../utils/formErrors';
+import { debtDateLabel } from '../utils/manualDebt';
+import AddDebtModal from './debts/AddDebtModal';
 import '../styles/records-mobile.css';
 
 const { Text } = Typography;
@@ -125,6 +128,9 @@ const Debts = () => {
   // qolgan barcha sahifalar (Customers/Expenses/Orders/...) superadminni kiritadi.
   const canPay = hasRole('superadmin', 'admin', 'kassir');
   const canWriteOff = hasRole('superadmin', 'admin');
+  // Eski daftardagi qarzlarni ko'chirish — to'lov qabul qiladiganlar (faqat onlayn)
+  const canAdd = canPay;
+  const [addOpen, setAddOpen] = useState(false);
 
   // `t` yuklash callbackining bog'liqligi EMAS: til almashganda ro'yxat
   // standart filtrlar bilan jimgina qayta yuklanib ketmasin
@@ -211,6 +217,33 @@ const Debts = () => {
     setPage(1);
     void fetchDebts({ page: 1, limit: pageSize, search: value, status });
   };
+
+  /**
+   * Qarz qo'shildi — 1-sahifa (eng yangi yozuvlar tepada). "To'langan"/"Hisobdan
+   * chiqarilgan" filtrida yangi ochiq qarz ko'rinmasdi — "To'lanmagan"ga o'tiladi.
+   */
+  const handleDebtCreated = () => {
+    const next: StatusFilter = status === 'paid' || status === 'written_off' ? 'unpaid' : status;
+    setStatus(next);
+    setPage(1);
+    void fetchDebts({ page: 1, limit: pageSize, search, status: next });
+  };
+
+  /** Daftardan kiritilgan qarz: belgi va (bo'lsa) izoh — kassadagi qarzdan ajralib tursin */
+  const manualTag = (debt: Debt) =>
+    debt.source === 'manual' ? (
+      <Tooltip title={t('debts.manualTagHint')}>
+        <Tag color="gold">{t('debts.manualTag')}</Tag>
+      </Tooltip>
+    ) : null;
+  const debtDate = (debt: Debt) =>
+    debt.incurredOn ? (
+      <Tooltip title={t('debts.enteredAt', { date: dayjs(debt.createdAt).format('DD.MM.YYYY HH:mm') })}>
+        <span>{debtDateLabel(debt)}</span>
+      </Tooltip>
+    ) : (
+      debtDateLabel(debt)
+    );
 
   // ---------- To'lov ----------
   const openPay = (debt: DebtView) => {
@@ -373,12 +406,21 @@ const Debts = () => {
     {
       title: t('common.customer'),
       key: 'customer',
+      // Kenglik berilmasa qolgan ustunlar (jami 1050px) uni 0 ga siqib qo'yardi (1280 ekranda);
+      // chapda qotiriladi — gorizontal aylantirishda kimning qarzi ekani ko'rinib tursin
+      width: 230,
+      fixed: 'left',
       render: (_, debt) => (
         <Space direction="vertical" size={0}>
           <Text strong>{debt.customerName}</Text>
           <Text type="secondary" style={{ fontSize: 12 }}>
             {debt.customerPhone ?? t('debts.noPhone')}
           </Text>
+          {debt.source === 'manual' && debt.description && (
+            <Text type="secondary" className="debt-note" ellipsis={{ tooltip: debt.description }}>
+              {debt.description}
+            </Text>
+          )}
         </Space>
       ),
     },
@@ -387,7 +429,11 @@ const Debts = () => {
       key: 'table',
       width: 110,
       render: (_, debt) =>
-        debt.session?.table ? <Tag>{debt.session.table.name}</Tag> : <Text type="secondary">—</Text>,
+        debt.session?.table ? (
+          <Tag>{debt.session.table.name}</Tag>
+        ) : (
+          (manualTag(debt) ?? <Text type="secondary">—</Text>)
+        ),
     },
     {
       title: t('debts.totalDebtCol'),
@@ -426,7 +472,8 @@ const Debts = () => {
       title: t('common.date'),
       dataIndex: 'createdAt',
       width: 140,
-      render: (value: string) => dayjs(value).format('DD.MM.YYYY HH:mm'),
+      // Daftardan kiritilgan qarz — daftardagi sana (kiritilgan vaqti tooltipda)
+      render: (_, debt) => debtDate(debt),
     },
     {
       title: t('debts.status'),
@@ -479,6 +526,13 @@ const Debts = () => {
         subtitle={t('debts.subtitle')}
         extra={
           <>
+            {canAdd && (
+              <Tooltip title={online ? undefined : t('debts.addOffline')}>
+                <Button type="primary" icon={<PlusOutlined />} disabled={!online} onClick={() => setAddOpen(true)}>
+                  {t('debts.add')}
+                </Button>
+              </Tooltip>
+            )}
             {mobile ? <Select<StatusFilter> aria-label={t('debts.status')} value={status}
               options={statusOptions} onChange={applyStatus} style={{ flex: 1, minWidth: 180 }} /> : <Segmented
               options={statusOptions}
@@ -561,9 +615,10 @@ const Debts = () => {
                   <dl className="record-card__metadata">
                     <div><dt>{t('debts.totalDebtCol')}</dt><dd><MoneyText amount={debt.totalDebt} currency={currency} size="sm" style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }} /></dd></div>
                     <div><dt>{t('debts.paidAmountCol')}</dt><dd><MoneyText amount={debt.paidAmount} currency={currency} size="sm" color={TOKENS.color.semantic.success} style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }} /></dd></div>
-                    <div><dt>{t('common.table')}</dt><dd>{debt.session?.table?.name ?? '—'}</dd></div>
-                    <div><dt>{t('common.date')}</dt><dd>{dayjs(debt.createdAt).format('DD.MM.YYYY HH:mm')}</dd></div>
+                    <div><dt>{t('common.table')}</dt><dd>{debt.session?.table?.name ?? manualTag(debt) ?? '—'}</dd></div>
+                    <div><dt>{t('common.date')}</dt><dd>{debtDate(debt)}</dd></div>
                   </dl>
+                  {debt.source === 'manual' && debt.description && <p className="record-card__note">{debt.description}</p>}
                   {debt.writtenOffAt && debt.writtenOffReason && <p className="record-card__note">{debt.writtenOffReason}</p>}
                   <div className="record-card__actions">{debtActions(debt)}</div>
                 </article>)}
@@ -578,7 +633,7 @@ const Debts = () => {
             columns={columns}
             dataSource={view}
             loading={loading}
-            scroll={{ x: 1000 }}
+            scroll={{ x: 1280 }}
             locale={{
               emptyText: emptyDebts,
             }}
@@ -592,6 +647,11 @@ const Debts = () => {
             }}
           />}
         </Card>
+      )}
+
+      {/* Qarz qo'shish — eski daftardan (faqat onlayn) */}
+      {canAdd && (
+        <AddDebtModal open={addOpen} onClose={() => setAddOpen(false)} onCreated={handleDebtCreated} />
       )}
 
       {/* Qarzni uzish */}

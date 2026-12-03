@@ -76,6 +76,15 @@ const messages: Record<Language, Record<string, string>> = {
     'sessions.offlineDebtNeedsCustomer':
       "Internetsiz qarz faqat «Mijozlar» ro'yxatidagi mijozga yoziladi — mijozni ro'yxatdan tanlang",
     'sessions.paymentsMismatch': "To'lovlar yig'indisi to'lanishi kerak bo'lgan summaga teng emas",
+    'sessions.paymentsUpdated': "To'lov turi o'zgartirildi",
+    'sessions.paymentsUnchanged': "To'lov turi o'zgarmadi",
+    'sessions.paymentsNotEditable': "To'lov turini faqat yakunlangan o'yinda o'zgartirish mumkin",
+    'sessions.paymentsNothingPaid':
+      "Bu o'yinda pul olinmagan (to'liq qarzga yozilgan) — o'zgartiradigan to'lov yo'q",
+    'sessions.paymentsShiftClosed':
+      "Bu o'yin yopilgan smenada — to'lov turini faqat administrator o'zgartira oladi",
+    'sessions.paymentsEditExpired':
+      "O'yin {hours} soatdan oldin yakunlangan — to'lov turini faqat administrator o'zgartira oladi",
     'sessions.adjustmentForbidden': "Qo'lda tuzatish faqat administratorga ruxsat etilgan",
     'sessions.barChanged':
       "Bar summasi o'zgardi ({expected} → {actual}). Chek yangilandi — yangi summani tekshirib, qaytadan tasdiqlang",
@@ -105,6 +114,12 @@ const messages: Record<Language, Record<string, string>> = {
     // aynan shuni aytishi kerak, aks holda kassir yozuv yo'qolgan deb o'ylaydi
     'debts.deleted': 'Qarz hisobdan chiqarildi',
     'debts.hasPayments': "To'lovlar tarixi bor qarzni hisobdan chiqarib bo'lmaydi",
+    'debts.created': "Qarz qo'shildi",
+    'debts.customerRequired': "Mijoz ismini kiriting yoki ro'yxatdan tanlang",
+    'debts.customerNotFound': "Mijoz topilmadi — ro'yxatni yangilab, qayta tanlang",
+    'debts.invalidDate': "Qarz sanasi noto'g'ri",
+    'debts.futureDate': "Qarz sanasi bugundan keyin bo'lishi mumkin emas",
+    'debts.manualDuplicate': '{name} uchun {date} sanasida {amount} qarz allaqachon kiritilgan',
 
     // Kategoriyalar
     'categories.notFound': 'Kategoriya topilmadi',
@@ -444,6 +459,13 @@ const messages: Record<Language, Record<string, string>> = {
     'sessions.offlineDebtNeedsCustomer':
       'Без интернета в долг можно записать только клиента из списка «Клиенты» — выберите клиента из списка',
     'sessions.paymentsMismatch': 'Сумма платежей не совпадает с суммой к оплате',
+    'sessions.paymentsUpdated': 'Способ оплаты изменён',
+    'sessions.paymentsUnchanged': 'Способ оплаты не изменился',
+    'sessions.paymentsNotEditable': 'Способ оплаты можно изменить только у завершённой игры',
+    'sessions.paymentsNothingPaid': 'По этой игре деньги не получены (всё в долг) — менять нечего',
+    'sessions.paymentsShiftClosed': 'Игра в закрытой смене — изменить способ оплаты может только администратор',
+    'sessions.paymentsEditExpired':
+      'Игра завершена более {hours} ч назад — изменить способ оплаты может только администратор',
     'sessions.adjustmentForbidden': 'Ручная корректировка доступна только администратору',
     'sessions.barChanged':
       'Сумма бара изменилась ({expected} → {actual}). Счёт обновлён — проверьте новую сумму и подтвердите заново',
@@ -471,6 +493,12 @@ const messages: Record<Language, Record<string, string>> = {
     'debts.paymentAccepted': 'Платёж принят',
     'debts.deleted': 'Долг списан',
     'debts.hasPayments': 'Нельзя списать долг с историей платежей',
+    'debts.created': 'Долг добавлен',
+    'debts.customerRequired': 'Укажите имя клиента или выберите его из списка',
+    'debts.customerNotFound': 'Клиент не найден — обновите список и выберите снова',
+    'debts.invalidDate': 'Неверная дата долга',
+    'debts.futureDate': 'Дата долга не может быть позже сегодняшней',
+    'debts.manualDuplicate': 'Для {name} на {date} уже внесён долг {amount}',
 
     // Категории
     'categories.notFound': 'Категория не найдена',

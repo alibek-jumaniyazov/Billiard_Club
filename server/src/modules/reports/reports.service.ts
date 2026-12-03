@@ -138,8 +138,10 @@ export class ReportsService {
              WHERE sa."clubId" = $1 AND sa."createdAt" >= $2 AND sa."createdAt" < $3) AS "salesSum",
            (SELECT COALESCE(SUM(dp."amount"), 0)::float FROM debt_payments dp
              WHERE dp."clubId" = $1 AND dp."createdAt" >= $2 AND dp."createdAt" < $3) AS "debtPaymentsSum",
+           -- Daftardan qo'lda kiritilgan qarz (source = 'manual') — boshlang'ich qoldiq, davrda sotilmagan
            (SELECT COALESCE(SUM(d."totalDebt"), 0)::float FROM debts d
-             WHERE d."clubId" = $1 AND d."createdAt" >= $2 AND d."createdAt" < $3) AS "debtsCreated",
+             WHERE d."clubId" = $1 AND d."createdAt" >= $2 AND d."createdAt" < $3
+               AND d."source" <> 'manual') AS "debtsCreated",
            (SELECT COALESCE(SUM(e."amount"), 0)::float FROM expenses e
              WHERE e."clubId" = $1 AND e."spentAt" >= $2 AND e."spentAt" < $3) AS "expensesTotal",
            (SELECT COUNT(*)::int FROM sales sa WHERE sa."clubId" = $1 AND sa."orderId" IS NOT NULL AND sa."createdAt" >= $2 AND sa."createdAt" < $3) AS "barSalesCount",

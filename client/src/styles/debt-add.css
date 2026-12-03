@@ -1,0 +1,24 @@
+/* Qarzlar daftari: "Qarz qo'shish" (eski daftardan) oynasi — AddDebtModal */
+
+.debt-add__title { display: inline-flex; align-items: center; gap: 8px; }
+.debt-add__title .anticon { color: var(--gold); }
+
+.debt-add__intro { margin-bottom: 16px; }
+.debt-add__form .ant-form-item { margin-bottom: 14px; }
+/* Izoh ostidagi belgi hisoblagichi (0 / 500) tugmalarga yopishmasin */
+.debt-add__form .ant-form-item:last-child { margin-bottom: 26px; }
+.debt-add__form .ant-input-number,
+.debt-add__form .ant-input-number-affix-wrapper,
+.debt-add__form .ant-picker { width: 100%; }
+
+.debt-add__footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.debt-add__added { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--success); text-align: left; }
+.debt-add__buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-left: auto; }
+
+/* Qarzlar ro'yxati: daftardan kiritilgan qarz belgisi va izohi */
+.debt-note { display: block; max-width: 260px; font-size: 12px; }
+
+@media (max-width: 520px) {
+  .debt-add__buttons { width: 100%; }
+  .debt-add__buttons .ant-btn { flex: 1 1 100%; }
+}

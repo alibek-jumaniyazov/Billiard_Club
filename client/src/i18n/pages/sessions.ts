@@ -37,6 +37,26 @@ export default {
     liveNote: "O'yin hali davom etmoqda — summalar joriy holat bo'yicha",
     receiptError: "Jonli chekni yuklab bo'lmadi — summalar ko'rsatilmayapti",
     detailError: "O'yin tafsilotlarini yuklab bo'lmadi",
+    // To'lov turini tuzatish
+    editPayments: "To'lov turini o'zgartirish",
+    editPaymentsTitle: "To'lov turini o'zgartirish — o'yin #{{id}}",
+    editPaymentsCollected: 'Olingan pul',
+    editPaymentsCurrent: "Hozirgi to'lov",
+    editPaymentsNew: "Yangi to'lov turi",
+    editPaymentsMixedHint: "Naqd va o'tkazma summasini kiriting — qolgani kartaga tushadi",
+    editPaymentsAssigned: 'Taqsimlandi: {{assigned}} / {{total}}',
+    editPaymentsLeft: 'Yana {{amount}} taqsimlang',
+    editPaymentsOver: '{{amount}} ortiqcha',
+    editPaymentsBalanced: "To'liq taqsimlandi",
+    editPaymentsReason: 'Sabab (ixtiyoriy)',
+    editPaymentsReasonPlaceholder: "Masalan: mijoz kartada to'lagan",
+    editPaymentsNote:
+      "Summa o'zgarmaydi — faqat to'lov turi. Smena kassasi va hisobotlar yangi turga qarab hisoblanadi. O'zgarish jurnalga yoziladi, Telegram bot ulangan bo'lsa egasiga xabar boradi.",
+    editPaymentsClosedShift:
+      "Bu o'yin yopilgan smenada (#{{id}}). Smenaning Z-hisoboti va kassa farqi o'zgarmaydi — tuzatish hisobotlarda ko'rinadi.",
+    editPaymentsShiftLocked: "O'yin yopilgan smenada — to'lov turini faqat administrator o'zgartira oladi",
+    editPaymentsExpired: "O'yin {{hours}} soatdan oldin yakunlangan — to'lov turini faqat administrator o'zgartira oladi",
+    editPaymentsOffline: "Internet yo'q — to'lov turini aloqa tiklangach o'zgartiring",
     // Bo'sh holat
     emptyTitle: 'Sessiyalar topilmadi',
     emptyHint: "Filtrlarni o'zgartiring yoki yangi o'yinni Stollar sahifasidan boshlang",
@@ -79,6 +99,26 @@ export default {
     liveNote: 'Игра ещё продолжается — суммы на текущий момент',
     receiptError: 'Не удалось загрузить текущий чек — суммы не показаны',
     detailError: 'Не удалось загрузить детали игры',
+    // Исправление способа оплаты
+    editPayments: 'Изменить способ оплаты',
+    editPaymentsTitle: 'Способ оплаты — игра #{{id}}',
+    editPaymentsCollected: 'Получено',
+    editPaymentsCurrent: 'Сейчас',
+    editPaymentsNew: 'Новый способ оплаты',
+    editPaymentsMixedHint: 'Введите наличные и перевод — остаток пойдёт на карту',
+    editPaymentsAssigned: 'Распределено: {{assigned}} / {{total}}',
+    editPaymentsLeft: 'Осталось распределить {{amount}}',
+    editPaymentsOver: 'Лишние {{amount}}',
+    editPaymentsBalanced: 'Распределено полностью',
+    editPaymentsReason: 'Причина (необязательно)',
+    editPaymentsReasonPlaceholder: 'Например: клиент оплатил картой',
+    editPaymentsNote:
+      'Сумма не меняется — только способ оплаты. Касса смены и отчёты пересчитаются по новому способу. Изменение пишется в журнал, при подключённом Telegram-боте владелец получит уведомление.',
+    editPaymentsClosedShift:
+      'Игра из закрытой смены (#{{id}}). Z-отчёт смены и расхождение кассы не меняются — исправление будет видно в отчётах.',
+    editPaymentsShiftLocked: 'Игра в закрытой смене — изменить способ оплаты может только администратор',
+    editPaymentsExpired: 'Игра завершена более {{hours}} ч назад — изменить способ оплаты может только администратор',
+    editPaymentsOffline: 'Нет интернета — измените способ оплаты после восстановления связи',
     // Пустое состояние
     emptyTitle: 'Сессии не найдены',
     emptyHint: 'Измените фильтры или начните новую игру на странице «Столы»',

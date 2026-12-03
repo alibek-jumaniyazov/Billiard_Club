@@ -8,6 +8,7 @@ import {
   renderCancelAlert,
   renderDailyReport,
   renderLiveStatus,
+  renderPaymentMethodAlert,
   renderShiftClosedAlert,
 } from '../src/modules/owner-telegram/owner-report.render';
 import {
@@ -272,4 +273,26 @@ test('Telegram API: ko‘chish, bloklash, 429 va tarmoq xatosi to‘g‘ri ajrat
   assert.equal(network.ok, false);
   assert.equal(network.error, 'network error');
   assert.ok(!String(network.error).includes('token'));
+});
+
+test('darhol xabar: to‘lov turi o‘zgartirildi (avval → keyin, sabab, yopilgan smena)', () => {
+  const ctx = { club: 'Demo', currency: "so'm", actor: 'Aziz', actorRole: 'kassir', table: 'Stol 3', time: '18:05' };
+  const single = renderPaymentMethodAlert(
+    ctx,
+    { sessionId: 42, amount: 50000, before: [{ method: 'cash', amount: 50000 }], after: [{ method: 'card', amount: 50000 }], reason: 'mijoz <kartada> to‘lagan', closedShift: false },
+    'uz',
+  );
+  assert.ok(single.includes("To'lov turi o'zgartirildi"));
+  assert.ok(single.includes(`Stol 3 · o'yin #42 · <b>${sp("50 000 so'm")}</b>`));
+  assert.ok(single.includes('Naqd → <b>Karta</b>'));
+  assert.ok(single.includes('mijoz &lt;kartada&gt;'));
+  assert.ok(!single.includes('Z-hisobot'));
+  const split = renderPaymentMethodAlert(
+    ctx,
+    { sessionId: 7, amount: 50000, before: [{ method: 'card', amount: 50000 }], after: [{ method: 'cash', amount: 30000 }, { method: 'card', amount: 20000 }], reason: null, closedShift: true },
+    'ru',
+  );
+  assert.ok(split.includes('Изменён способ оплаты'));
+  assert.ok(split.includes(`Карта → <b>Наличные ${sp("30 000 so'm")} + Карта ${sp("20 000 so'm")}</b>`));
+  assert.ok(split.includes('Z-отчёт смены не меняется'));
 });

@@ -535,6 +535,49 @@ export function renderDiscountAlert(
   return lines.join('\n');
 }
 
+export interface PaymentMethodAlertInput {
+  /** O'yin raqami (sessiya ID) */
+  sessionId: number | null;
+  /** Olingan pul — o'zgarmaydi, faqat usuli */
+  amount: number;
+  before: Array<{ method: string; amount: number }>;
+  after: Array<{ method: string; amount: number }>;
+  reason: string | null;
+  /** O'yin yopilgan smenada bo'lsa — o'sha smenaning Z-hisoboti o'zgarmaydi */
+  closedShift: boolean;
+}
+
+/**
+ * To'lov turi o'zgartirildi (o'yinlar tarixi). Naqdni "karta" deb yozish kassadagi
+ * kutilgan naqdni kamaytiradi — egasi aynan kim, qaysi o'yinda, nimadan nimaga
+ * o'zgartirganini ko'rishi kerak.
+ */
+export function renderPaymentMethodAlert(ctx: AlertContext, input: PaymentMethodAlertInput, lang: BotLang): string {
+  const t = T[lang];
+  const money = (n: number) => formatMoney(n, ctx.currency);
+  const label = (method: string) =>
+    method === 'cash' || method === 'card' || method === 'transfer' ? t[method] : esc(method);
+  const split = (rows: PaymentMethodAlertInput['after']) =>
+    rows.length === 1 ? label(rows[0].method) : rows.map((r) => `${label(r.method)} ${money(r.amount)}`).join(' + ');
+  const ru = lang === 'ru';
+  const game = input.sessionId ? ` · ${ru ? 'игра' : "o'yin"} #${input.sessionId}` : '';
+  const lines = [
+    header('💳', ru ? 'Изменён способ оплаты' : "To'lov turi o'zgartirildi", ctx),
+    `🎱 ${esc(ctx.table ?? '—')}${game} · <b>${money(input.amount)}</b>`,
+    `🔁 ${split(input.before)} → <b>${split(input.after)}</b>`,
+    actorLine(ctx, lang),
+  ];
+  if (input.reason) lines.push(`${ru ? '📝 Причина' : '📝 Sabab'}: ${esc(input.reason)}`);
+  if (input.closedShift) {
+    lines.push(
+      ru
+        ? '🔒 Игра из закрытой смены — Z-отчёт смены не меняется'
+        : "🔒 Yopilgan smenadagi o'yin — smenaning Z-hisoboti o'zgarmaydi",
+    );
+  }
+  return lines.join('\n');
+}
+
 export function renderShiftOpenAlert(ctx: AlertContext, input: { openingCash: number }, lang: BotLang): string {
   return [
     header('🟢', lang === 'ru' ? 'Смена открыта' : 'Smena ochildi', ctx),

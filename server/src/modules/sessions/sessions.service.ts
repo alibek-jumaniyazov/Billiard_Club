@@ -41,6 +41,7 @@ import {
   StartSessionDto,
   TransferSessionDto,
   UpdatePlanDto,
+  UpdateSessionPaymentsDto,
 } from './dto/sessions.dto';
 import { checkLimitAmount, LIMIT_MAX_MINUTES, LIMIT_MIN_MINUTES } from './session-limit';
 
@@ -83,6 +84,31 @@ const CASHIER_CANCEL_MAX_SECONDS = 600;
  * qidiriladi (masalan, boshqa kassada qo'shilgan ichimlik to'lanmay qolgan).
  */
 const OFFLINE_MISMATCH_REASON = 'Oflayn hisob-kitob farqi';
+
+/**
+ * To'lov turini tuzatish (o'yinlar tarixi): kassir faqat shu muddat ichida yakunlangan
+ * va smenasi hali yopilmagan o'yinni tuzata oladi — kech topilgan xato admin orqali.
+ */
+const PAYMENT_EDIT_WINDOW_HOURS = 24;
+
+/** To'lov usullarining doimiy tartibi (chek, audit va taqqoslash shu tartibda) */
+const METHOD_ORDER: readonly PaymentMethod[] = [PaymentMethod.CASH, PaymentMethod.CARD, PaymentMethod.TRANSFER];
+
+/** To'lov satrlarini usul bo'yicha jamlaydi; nol satrlar tashlanadi */
+const mergePayments = (
+  rows: ReadonlyArray<{ method: PaymentMethod; amount: number }>,
+): Array<{ method: PaymentMethod; amount: number }> => {
+  const sums = new Map<PaymentMethod, number>();
+  for (const row of rows) sums.set(row.method, round2((sums.get(row.method) ?? 0) + Number(row.amount)));
+  return METHOD_ORDER.filter((method) => (sums.get(method) ?? 0) > 0).map((method) => ({
+    method,
+    amount: sums.get(method) as number,
+  }));
+};
+
+/** Sotuv/sessiya yozuvidagi usul — eng katta ulushli (teng bo'lsa METHOD_ORDER bo'yicha birinchisi) */
+const dominantMethod = (rows: ReadonlyArray<{ method: PaymentMethod; amount: number }>): PaymentMethod =>
+  rows.reduce((best, row) => (row.amount > best.amount ? row : best), rows[0]).method;
 
 /** Segment bo'yicha hisoblangan bandning ko'rinishi (chek/receipt uchun) */
 interface SegmentBillingItem {
@@ -213,8 +239,28 @@ export class SessionsService {
       order: { segments: { startedAt: 'ASC', id: 'ASC' } },
     });
     if (!session) throw new NotFoundException({ key: 'sessions.notFound' });
+    // Yopilgan smenadagi o'yin: to'lov turini faqat admin tuzatadi (o'yinlar tarixi buni oldindan ko'rsatadi)
+    const closedShiftId =
+      session.status === SessionStatus.COMPLETED && session.endTime
+        ? await this.closedShiftAt(this.dataSource.manager, clubId, new Date(session.endTime))
+        : null;
     // serverNow — mijoz soat siljishini (clock offset) hisoblashi uchun
-    return { ...session, serverNow: new Date().toISOString() };
+    return { ...session, closedShiftId, serverNow: new Date().toISOString() };
+  }
+
+  /**
+   * Shu paytdagi pulni o'z ichiga olgan YOPILGAN smena (bo'lsa). Smena hisobi o'yin
+   * pulini sessiya yakuni (endTime) bo'yicha oladi — [openedAt, closedAt) oralig'i.
+   */
+  private async closedShiftAt(manager: EntityManager, clubId: number, at: Date): Promise<number | null> {
+    const rows = (await manager.query(
+      `SELECT id FROM cash_shifts
+        WHERE "clubId" = $1 AND "closedAt" IS NOT NULL AND "openedAt" <= $2 AND "closedAt" > $2
+        ORDER BY id DESC
+        LIMIT 1`,
+      [clubId, at],
+    )) as Array<{ id: number }>;
+    return rows[0]?.id ?? null;
   }
 
   /**
@@ -1242,6 +1288,123 @@ export class SessionsService {
     if (session) void this.lights?.onSessionChanged(clubId, session.tableId).catch(() => undefined);
 
     return { ...result, session, serverNow: new Date().toISOString() };
+  }
+
+  /**
+   * TO'LOV TURINI TUZATISH (o'yinlar tarixi): yakunlangan o'yinda OLINGAN pulning
+   * usuli o'zgaradi — naqd ↔ karta ↔ o'tkazma yoki ular orasida bo'lish. SUMMA
+   * o'zgarmaydi: yangi satrlar yig'indisi sotuvda olingan summaga teng bo'lishi shart.
+   * Chek, qarz va tushum o'sha-o'sha; smena, hisobot va dashboard usulni jonli
+   * hisoblagani uchun o'zi to'g'rilanadi. Satrlarning vaqti (createdAt) saqlanadi —
+   * pul boshqa kun yoki smenaga ko'chib ketmaydi.
+   *
+   * PUL NAZORATI: naqdni "karta" deb yozish kassada kutilgan naqdni kamaytiradi —
+   * pulni yashirishning eng oson yo'li. Shuning uchun:
+   *  - har o'zgarish audit jurnaliga (avval → keyin, sabab) yoziladi va egaga xabar ketadi;
+   *  - kassir faqat smenasi YOPILMAGAN va oxirgi {PAYMENT_EDIT_WINDOW_HOURS} soatda
+   *    yakunlangan o'yinni tuzata oladi; qolgani — admin/superadmin;
+   *  - yopilgan smenaning Z-hisoboti (saqlangan yig'indi va kassa farqi) O'ZGARMAYDI:
+   *    u yopilgan paytdagi haqiqiy sanoq. Tuzatish hisobotlarda ko'rinadi.
+   */
+  async updatePayments(clubId: number, user: User, id: number, dto: UpdateSessionPaymentsDto) {
+    const isManager = user.role === UserRole.ADMIN || user.role === UserRole.SUPERADMIN;
+    const reason = dto.reason?.trim() || null;
+    const result = await this.dataSource.transaction(async (manager) => {
+      // Qulflash tartibi end() bilan bir xil: sessiya -> sotuv
+      const session = await manager.findOne(Session, {
+        where: { id, clubId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!session) throw new NotFoundException({ key: 'sessions.notFound' });
+      if (session.status !== SessionStatus.COMPLETED || !session.endTime) {
+        throw new BadRequestException({ key: 'sessions.paymentsNotEditable' });
+      }
+      const sale = await manager.findOne(Sale, {
+        where: { sessionId: id, clubId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      const collected = round2(sale?.totalAmount ?? 0);
+      // To'liq qarzga yozilgan (pul olinmagan) o'yinda tuzatadigan to'lov yo'q
+      if (!sale || collected <= 0) throw new BadRequestException({ key: 'sessions.paymentsNothingPaid' });
+
+      const endTime = new Date(session.endTime);
+      const closedShiftId = await this.closedShiftAt(manager, clubId, endTime);
+      if (!isManager) {
+        if (closedShiftId !== null) throw new ForbiddenException({ key: 'sessions.paymentsShiftClosed' });
+        if (Date.now() - endTime.getTime() > PAYMENT_EDIT_WINDOW_HOURS * 3_600_000) {
+          throw new ForbiddenException({
+            key: 'sessions.paymentsEditExpired',
+            args: { hours: PAYMENT_EDIT_WINDOW_HOURS },
+          });
+        }
+      }
+
+      const next = mergePayments(dto.payments.map((p) => ({ method: p.method, amount: round2(p.amount) })));
+      const diff = round2(collected - next.reduce((sum, p) => sum + p.amount, 0));
+      if (next.length === 0 || Math.abs(diff) > 0.01) {
+        throw new BadRequestException({ key: 'sessions.paymentsMismatch' });
+      }
+      if (diff !== 0) {
+        // Tiyin farqi eng yirik satrga singdiriladi: sum(session_payments) = sales.totalAmount
+        const largest = next.indexOf(next.reduce((best, p) => (p.amount > best.amount ? p : best), next[0]));
+        next[largest] = { ...next[largest], amount: round2(next[largest].amount + diff) };
+      }
+
+      const rows = await manager.find(SessionPayment, { where: { saleId: sale.id }, order: { id: 'ASC' } });
+      // Eski (to'lov satrlarisiz) sotuv — butun summa sotuvdagi usulda olingan
+      const before = rows.length > 0 ? mergePayments(rows) : [{ method: sale.paymentMethod, amount: collected }];
+      const same =
+        before.length === next.length &&
+        before.every((p, i) => p.method === next[i].method && Math.abs(p.amount - next[i].amount) < 0.005);
+      if (same) return { changed: false, before, after: next, collected, closedShiftId };
+
+      // Satrlar usul bo'yicha qayta yoziladi; vaqt — asl to'lov vaqti, MIKROSEKUNDGACHA
+      // (matn sifatida ko'chiriladi: JS Date millisekundga qisqartirardi)
+      const [{ paidAt }] = (await manager.query(
+        `SELECT COALESCE(
+                  (SELECT sp."createdAt" FROM session_payments sp WHERE sp."saleId" = sa.id ORDER BY sp.id LIMIT 1),
+                  sa."createdAt"
+                )::text AS "paidAt"
+           FROM sales sa WHERE sa.id = $1`,
+        [sale.id],
+      )) as Array<{ paidAt: string }>;
+      await manager.delete(SessionPayment, { saleId: sale.id });
+      for (const p of next) {
+        await manager.query(
+          `INSERT INTO session_payments ("clubId", "sessionId", "saleId", method, amount, "createdAt")
+           VALUES ($1, $2, $3, $4, $5, $6::timestamptz)`,
+          [clubId, id, sale.id, p.method, p.amount, paidAt],
+        );
+      }
+      const method = dominantMethod(next);
+      await manager.update(Sale, sale.id, { paymentMethod: method });
+      await manager.update(Session, id, { paymentMethod: method });
+      return { changed: true, before, after: next, collected, closedShiftId };
+    });
+
+    if (result.changed && this.auditService) {
+      this.auditService.log({
+        action: 'session.payment_method',
+        clubId,
+        userId: user.id,
+        actorRole: user.role,
+        entity: 'session',
+        entityId: id,
+        meta: {
+          before: result.before,
+          after: result.after,
+          amount: result.collected,
+          reason,
+          closedShiftId: result.closedShiftId,
+        },
+      });
+    }
+
+    return {
+      changed: result.changed,
+      closedShiftId: result.closedShiftId,
+      session: await this.findOne(clubId, id),
+    };
   }
 
   /**

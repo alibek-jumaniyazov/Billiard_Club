@@ -8,6 +8,7 @@ import {
   renderDebtWriteoffAlert,
   renderDiscountAlert,
   renderOrderCancelAlert,
+  renderPaymentMethodAlert,
   renderPriceAlert,
   renderShiftClosedAlert,
   renderShiftOpenAlert,
@@ -23,6 +24,8 @@ export const ACTION_ALERTS: Readonly<Record<string, AlertKey>> = {
   'session.discount': 'discount',
   'order.discount': 'discount',
   'session.adjust': 'discount',
+  // To'lov turini tuzatish — hisobga tuzatish turkumi (naqd ↔ karta kassadagi naqdni o'zgartiradi)
+  'session.payment_method': 'discount',
   'shift.open': 'shift',
   'shift.close': 'shift',
   'debt.writeoff': 'debt',
@@ -161,6 +164,29 @@ export class OwnerAlertsService implements OnModuleInit, OnModuleDestroy {
           kind: discount ? ('discount' as const) : ('adjust' as const),
         };
         return (lang) => renderDiscountAlert({ ...base, table }, input, lang);
+      }
+      case 'session.payment_method': {
+        // Jurnal yozuvi: [{ method, amount }] — boshqa shakl kelsa xabar yuborilmaydi
+        const rows = (value: unknown) =>
+          Array.isArray(value)
+            ? value
+                .map((row: { method?: unknown; amount?: unknown } | null) => ({
+                  method: str(row?.method) ?? '—',
+                  amount: num(row?.amount),
+                }))
+                .filter((row) => row.amount > 0)
+            : [];
+        const input = {
+          sessionId: entry.entityId ?? null,
+          amount: num(meta.amount),
+          before: rows(meta.before),
+          after: rows(meta.after),
+          reason: str(meta.reason),
+          closedShift: meta.closedShiftId !== null && meta.closedShiftId !== undefined,
+        };
+        if (input.before.length === 0 || input.after.length === 0) return null;
+        const table = await this.tableOfSession(clubId, entry.entityId);
+        return (lang) => renderPaymentMethodAlert({ ...base, table }, input, lang);
       }
       case 'shift.open': {
         const openingCash = num(meta.openingCash);

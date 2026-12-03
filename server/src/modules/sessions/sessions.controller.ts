@@ -29,6 +29,7 @@ import {
   StartSessionDto,
   TransferSessionDto,
   UpdatePlanDto,
+  UpdateSessionPaymentsDto,
 } from './dto/sessions.dto';
 import { SessionsService } from './sessions.service';
 
@@ -169,6 +170,30 @@ export class SessionsController {
   ) {
     const data = await this.sessionsService.transfer(clubId, id, dto, user);
     return { success: true, message: t(lang, 'sessions.transferred'), data };
+  }
+
+  /**
+   * To'lov turini tuzatish (o'yinlar tarixi): yakunlangan o'yinda olingan pulning
+   * usuli o'zgaradi (naqd ↔ karta ↔ o'tkazma), summasi emas. Pul izi o'zgarishi —
+   * bekor qilish kabi faqat admin va kassir; kassir chegaralari servisda (yopilgan
+   * smena va eski o'yin — faqat admin). Har o'zgarish audit jurnaliga yoziladi.
+   */
+  @Roles(UserRole.SUPERADMIN, UserRole.ADMIN, UserRole.KASSIR)
+  @HttpCode(200)
+  @Put(':id/payments')
+  async updatePayments(
+    @ClubId() clubId: number,
+    @CurrentUser() user: User,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateSessionPaymentsDto,
+    @Lang() lang: Language,
+  ) {
+    const data = await this.sessionsService.updatePayments(clubId, user, id, dto);
+    return {
+      success: true,
+      message: t(lang, data.changed ? 'sessions.paymentsUpdated' : 'sessions.paymentsUnchanged'),
+      data,
+    };
   }
 
   /**

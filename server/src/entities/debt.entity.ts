@@ -17,6 +17,9 @@ import { Session } from './session.entity';
 import { User } from './user.entity';
 import { DebtPayment } from './debt-payment.entity';
 
+/** Qarz qayerdan paydo bo'lgan: kassadagi sotuv yoki daftardan qo'lda kiritilgan */
+export type DebtSource = 'sale' | 'manual';
+
 // DB darajasidagi cheklov migratsiyada yaratilgan, lekin metadatada ham
 // e'lon qilinishi SHART (aks holda `migration:generate` uni DROP qiladi).
 @Entity('debts')
@@ -26,6 +29,7 @@ import { DebtPayment } from './debt-payment.entity';
 )
 // Hisobotdagi "davr qarzlari" clubId + createdAt oralig'i bo'yicha yig'adi (1784248200000)
 @Index('IDX_debts_club_createdAt', ['clubId', 'createdAt'])
+@Check('chk_debts_source', `"source" IN ('sale', 'manual')`)
 export class Debt {
   @PrimaryGeneratedColumn()
   id: number;
@@ -87,6 +91,18 @@ export class Debt {
 
   @Column({ type: 'text', nullable: true })
   description: string | null;
+
+  /**
+   * Qarz manbai: 'sale' — o'yin hisob-kitobi yoki bar savdosida yozilgan; 'manual' —
+   * eski daftardan qo'lda kiritilgan (boshlang'ich qoldiq). Qo'lda kiritilgani hisobot
+   * va smenadagi "yangi qarzlar"ga kirmaydi — u shu davrda sotilgan narsa emas.
+   */
+  @Column({ type: 'varchar', length: 16, default: 'sale' })
+  source: DebtSource;
+
+  /** Qarz paydo bo'lgan sana (daftardagi, 'YYYY-MM-DD'); tizimda yozilgan qarzda — null */
+  @Column({ type: 'date', nullable: true })
+  incurredOn: string | null;
 
   @Index()
   @Column({ type: 'boolean', default: false })

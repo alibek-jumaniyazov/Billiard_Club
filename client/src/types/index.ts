@@ -570,6 +570,11 @@ export interface Session {
   sale?: Sale | null;
   segments?: SessionSegment[];
   payments?: SessionPayment[];
+  /**
+   * Detal javobida (yakunlangan o'yin): pul tushgan YOPILGAN smena ID si. Bunday
+   * o'yinda to'lov turini faqat admin o'zgartiradi; Z-hisobot o'zgarmaydi.
+   */
+  closedShiftId?: number | null;
   /** Detal javobida keladi — soat siljishini hisoblash uchun */
   serverNow?: string;
   /**
@@ -661,6 +666,21 @@ export interface SessionReceipt {
   /** Faqat live chekda: stol + bar */
   grossAmount?: number;
   segments: Array<SessionSegment | SegmentBillingItem>;
+}
+
+/** To'lov turini tuzatish (o'yinlar tarixi): summa o'zgarmaydi, faqat usul */
+export interface UpdateSessionPaymentsPayload {
+  payments: Array<{ method: PaymentMethod; amount: number }>;
+  reason?: string;
+}
+
+export interface UpdateSessionPaymentsResult {
+  /** false — taqsimot avvalgisi bilan bir xil edi (hech narsa yozilmadi) */
+  changed: boolean;
+  /** O'yin yopilgan smenada bo'lsa — o'sha smena ID si (Z-hisobot o'zgarmaydi) */
+  closedShiftId: number | null;
+  /** Yangilangan detal (to'lov satrlari bilan) */
+  session: Session;
 }
 
 export interface EndSessionResult {
@@ -787,9 +807,29 @@ export interface Debt {
    */
   writtenOffAt: string | null;
   writtenOffReason: string | null;
+  /**
+   * Qarz manbai: 'sale' — kassada (o'yin yoki bar savdosi); 'manual' — eski daftardan
+   * qo'lda kiritilgan. Qo'lda kiritilgani hisobotdagi "yangi qarzlar"ga kirmaydi.
+   */
+  source?: 'sale' | 'manual';
+  /** Daftardagi sana ('YYYY-MM-DD') — faqat qo'lda kiritilgan qarzda */
+  incurredOn?: string | null;
   createdAt: string;
   session?: Session | null;
   user?: User | null;
+}
+
+/** Qarz qo'shish (eski daftardan): ro'yxatdagi mijoz yoki ism (+ telefon) */
+export interface CreateManualDebtPayload {
+  customerId?: number;
+  customerName?: string;
+  customerPhone?: string;
+  amount: number;
+  /** 'YYYY-MM-DD' — daftardagi sana, bugundan keyin emas */
+  incurredOn: string;
+  description?: string;
+  /** "Ehtimol takror" ogohlantirishidan keyin baribir qo'shish */
+  allowDuplicate?: boolean;
 }
 
 export interface DebtPayment {

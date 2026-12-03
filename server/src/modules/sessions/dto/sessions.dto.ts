@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsBoolean,
   IsEnum,
@@ -118,6 +119,26 @@ export class SessionPaymentDto {
   @Max(MAX_MONEY)
   @Type(() => Number)
   amount: number;
+}
+
+/**
+ * To'lov turini tuzatish (yakunlangan o'yin, o'yinlar tarixi): olingan pulning USULI
+ * o'zgaradi, summasi emas — satrlar yig'indisi sotuvda olingan summaga teng bo'lishi
+ * shart (servisda tekshiriladi). Bir usul bir necha satrda kelsa jamlanadi.
+ */
+export class UpdateSessionPaymentsDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(10)
+  @ValidateNested({ each: true })
+  @Type(() => SessionPaymentDto)
+  payments: SessionPaymentDto[];
+
+  /** Nega o'zgartirilgani (ixtiyoriy) — audit jurnali va egaga xabarda ko'rinadi */
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  reason?: string;
 }
 
 /**

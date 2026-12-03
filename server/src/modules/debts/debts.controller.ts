@@ -17,7 +17,7 @@ import { t } from '../../common/i18n/messages';
 import { UserRole } from '../../entities/enums';
 import { User } from '../../entities/user.entity';
 import { DebtsService } from './debts.service';
-import { ListDebtsQueryDto, PayDebtDto, WriteOffDebtDto } from './dto/debts.dto';
+import { CreateManualDebtDto, ListDebtsQueryDto, PayDebtDto, WriteOffDebtDto } from './dto/debts.dto';
 import { RequireFeature } from '../../common/decorators/require-feature.decorator';
 
 // Qarzlar mijoz PII si va summalarini o'z ichiga oladi — OPERATOR ko'rmaydi.
@@ -40,6 +40,22 @@ export class DebtsController {
   async payments(@ClubId() clubId: number, @Param('id', ParseIntPipe) id: number) {
     const data = await this.debtsService.payments(clubId, id);
     return { success: true, data };
+  }
+
+  /**
+   * Qo'lda qarz kiritish — eski daftardagi qarzlarni ko'chirish (kassir va admin).
+   * Pul harakati emas: hisobot va smenadagi "yangi qarzlar"ga kirmaydi; audit jurnaliga yoziladi.
+   */
+  @Roles(UserRole.SUPERADMIN, UserRole.ADMIN, UserRole.KASSIR)
+  @Post()
+  async create(
+    @ClubId() clubId: number,
+    @CurrentUser() user: User,
+    @Body() dto: CreateManualDebtDto,
+    @Lang() lang: Language,
+  ) {
+    const data = await this.debtsService.createManual(clubId, user, dto);
+    return { success: true, message: t(lang, 'debts.created'), data };
   }
 
   /** To'lov qabul qilish — kassir va admin (avval hech qanday rol tekshiruvi yo'q edi) */

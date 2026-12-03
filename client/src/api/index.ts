@@ -27,6 +27,7 @@ import type {
   Coupon,
   CouponPayload,
   CreateFeedbackPayload,
+  CreateManualDebtPayload,
   Customer,
   CustomerPayload,
   CustomerProfile,
@@ -93,6 +94,8 @@ import type {
   OwnerTelegramSendResult,
   OwnerTelegramStatus,
   TokenPair,
+  UpdateSessionPaymentsPayload,
+  UpdateSessionPaymentsResult,
   User,
   TiersConfig,
   TierCode,
@@ -234,6 +237,9 @@ export const sessionsApi = {
     post<Session>(`/sessions/${id}/transfer`, { tableId }, key),
   /** `key` — tarmoq uzilsa navbatdagi takror ham AYNAN shu kalit bilan boradi */
   cancel: (id: number, key?: string) => put<Session>(`/sessions/${id}/cancel`, undefined, key),
+  /** Yakunlangan o'yinda to'lov turini tuzatish (naqd ↔ karta ↔ o'tkazma) — faqat onlayn */
+  updatePayments: (id: number, body: UpdateSessionPaymentsPayload, key?: string) =>
+    put<UpdateSessionPaymentsResult>(`/sessions/${id}/payments`, body, key),
 };
 
 export const categoriesApi = {
@@ -273,6 +279,8 @@ export const ordersApi = {
 
 export const debtsApi = {
   list: (params?: object) => get<Debt[]>('/debts', params),
+  /** Eski daftardagi qarzni qo'lda kiritish (faqat onlayn); 409 DEBT_DUPLICATE — ehtimol takror */
+  create: (body: CreateManualDebtPayload, key?: string) => post<Debt>('/debts', body, key),
   payments: (id: number) => get<DebtPayment[]>(`/debts/${id}/payments`),
   /** `key` — bir martalik amal kaliti: tarmoq uzilsa AYNAN SHU kalit bilan navbatga tushadi */
   pay: (id: number, amount: number, paymentMethod: PaymentMethod, key?: string) =>

@@ -17,7 +17,7 @@ import {
   Tooltip,
   Typography,
 } from 'antd';
-import { HistoryOutlined, SwapOutlined } from '@ant-design/icons';
+import { EditOutlined, HistoryOutlined, SwapOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
 import { useTranslation } from 'react-i18next';
@@ -31,6 +31,8 @@ import {
   StatusTag,
 } from '../components/ui';
 import { useCurrency } from '../context/AppSettingsContext';
+import { useAuth } from '../context/AuthContext';
+import { useConnection } from '../context/ConnectionContext';
 import { TOKENS } from '../theme/tokens';
 import type {
   OrderItem,
@@ -41,8 +43,10 @@ import type {
   SessionStatus,
 } from '../types';
 import { formatDuration, formatElapsed, formatNumber } from '../utils/format';
+import { PAYMENT_EDIT_WINDOW_HOURS, mergePaymentRows, paymentEditLock } from '../utils/paymentEdit';
 import { roundingForDisplay } from '../utils/rounding';
 import { clockOffsetMs, round2, sessionElapsedMs } from '../utils/session';
+import PaymentMethodModal from './sessions/PaymentMethodModal';
 
 const { Text, Title } = Typography;
 
@@ -74,11 +78,21 @@ const segmentActiveMs = (seg: SessionSegment, session: Session): number => {
   return Math.max(0, endMs - new Date(seg.startedAt).getTime() - (seg.pausedMs || 0));
 };
 
-/** Faqat o'qish uchun sahifa — o'yin yakunlash Stollar sahifasida */
+/**
+ * O'yinlar tarixi — o'yin yakunlash Stollar sahifasida. Bu yerda yakunlangan o'yinning
+ * to'lov turini tuzatish mumkin (naqd ↔ karta ↔ o'tkazma; admin va kassir).
+ */
 const Sessions = () => {
   const { t } = useTranslation();
   const { message } = App.useApp();
   const currency = useCurrency();
+  const { hasRole } = useAuth();
+  const { online } = useConnection();
+  // To'lov turini tuzatish: admin va kassir; kassir chegaralari (yopilgan smena,
+  // eski o'yin) — paymentEditLock, server ham tekshiradi
+  const canEditPayments = hasRole('superadmin', 'admin', 'kassir');
+  const isManager = hasRole('superadmin', 'admin');
+  const [payEditOpen, setPayEditOpen] = useState(false);
 
   const [sessions, setSessions] = useState<Session[]>([]);
   const [loading, setLoading] = useState(true);
@@ -220,6 +234,7 @@ const Sessions = () => {
     openReceiptRef.current = null;
     setDrawerId(null);
     setDetailError(false);
+    setPayEditOpen(false);
   };
 
   /** Detalni qayta yuklash — drawerdagi xato panelidan */
@@ -501,6 +516,30 @@ const Sessions = () => {
     </div>
   );
 
+  /**
+   * "To'lov turini o'zgartirish" tugmasi. Kassir uchun qulf sababi (yopilgan smena,
+   * eski o'yin) va internet yo'qligi tugma ostida matn bilan ko'rsatiladi — sensorli
+   * ekranda tooltip ko'rinmaydi.
+   */
+  const renderPaymentEdit = (detail: Session) => {
+    const lock = paymentEditLock(detail, isManager, Date.now() + offsetMs);
+    const hint = !online
+      ? t('sessions.editPaymentsOffline')
+      : lock === 'shiftClosed'
+        ? t('sessions.editPaymentsShiftLocked')
+        : lock === 'expired'
+          ? t('sessions.editPaymentsExpired', { hours: PAYMENT_EDIT_WINDOW_HOURS })
+          : null;
+    return (
+      <div className="session-receipt__edit">
+        <Button size="small" icon={<EditOutlined />} disabled={!!hint} onClick={() => setPayEditOpen(true)}>
+          {t('sessions.editPayments')}
+        </Button>
+        {hint && <Text type="secondary">{hint}</Text>}
+      </div>
+    );
+  };
+
   const renderReceipt = (detail: Session) => {
     const sale = detail.sale;
     const payments = detail.payments ?? [];
@@ -619,7 +658,7 @@ const Sessions = () => {
                 >
                   {t('sessions.paymentsBreakdown')}
                 </Text>
-                {(payments.length > 0 ? payments : fallbackPayments).map((p, idx) =>
+                {(payments.length > 0 ? mergePaymentRows(payments) : fallbackPayments).map((p, idx) =>
                   receiptRow(
                     t(`payment.${p.method}`),
                     <MoneyText amount={p.amount} currency={currency} size="sm" />,
@@ -643,6 +682,7 @@ const Sessions = () => {
                       color={TOKENS.color.semantic.error}
                     />,
                   )}
+                {canEditPayments && detail.status === 'completed' && paidNow > 0 && renderPaymentEdit(detail)}
               </>
             )}
           </>
@@ -861,6 +901,20 @@ const Sessions = () => {
           </Space>
         )}
       </Drawer>
+
+      {/* To'lov turini tuzatish — yakunlangan o'yin */}
+      <PaymentMethodModal
+        session={payEditOpen ? drawerDetail : null}
+        open={payEditOpen && !!drawerDetail}
+        onClose={() => setPayEditOpen(false)}
+        onSaved={(updated) => {
+          setDetails((prev) => ({ ...prev, [updated.id]: updated }));
+          setSessions((prev) =>
+            prev.map((s) => (s.id === updated.id ? { ...s, paymentMethod: updated.paymentMethod } : s)),
+          );
+          setPayEditOpen(false);
+        }}
+      />
     </PageTransition>
   );
 };

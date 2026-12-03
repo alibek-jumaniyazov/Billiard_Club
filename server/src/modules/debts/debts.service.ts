@@ -1,16 +1,34 @@
-import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, DataSource, Repository } from 'typeorm';
 import { AuditService } from '../../common/audit/audit.service';
 import { resolveOfflineAt } from '../../common/offline/offline-at';
+import { clubTimezone, localDayKey } from '../../common/time/club-day';
+import { Customer } from '../../entities/customer.entity';
 import { Debt } from '../../entities/debt.entity';
 import { DebtPayment } from '../../entities/debt-payment.entity';
 import { PaymentMethod } from '../../entities/enums';
 import { Session } from '../../entities/session.entity';
 import { User } from '../../entities/user.entity';
-import { ListDebtsQueryDto, PayDebtDto, WriteOffDebtDto } from './dto/debts.dto';
+import { normalizePhone } from '../customers/customers.service';
+import { CreateManualDebtDto, ListDebtsQueryDto, PayDebtDto, WriteOffDebtDto } from './dto/debts.dto';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Daftardagi sananing quyi chegarasi — undan eskisi kiritishdagi xato deb hisoblanadi */
+const MIN_INCURRED_ON = '2000-01-01';
+
+/** 'YYYY-MM-DD' haqiqiy taqvim sanasimi (masalan 2026-02-30 — yo'q) */
+const isCalendarDate = (value: string): boolean => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+};
+
+const formatAmount = (n: number) => new Intl.NumberFormat('ru-RU').format(n);
+const formatDay = (isoDay: string) => isoDay.split('-').reverse().join('.');
 
 @Injectable()
 export class DebtsService {
@@ -102,6 +120,123 @@ export class DebtsService {
       },
       pagination: { total, page, limit, pages: Math.ceil(total / limit) },
     };
+  }
+
+  /**
+   * QO'LDA QARZ KIRITISH — eski (qog'oz) daftardagi qarzni tizimga ko'chirish.
+   *
+   *  - Qarz BOSHLANG'ICH QOLDIQ sifatida yoziladi (`source = 'manual'`): u shu davrda
+   *    sotilgan narsa emas, shuning uchun tushum, hisobot va smenadagi "yangi qarzlar"ga
+   *    kirmaydi. Ochiq qarzlar, mijoz qarzi va undirish esa odatdagidek — mijoz
+   *    to'laganda pul kassaga va tushumga tushadi.
+   *  - `incurredOn` — daftardagi sana (klub vaqti bo'yicha bugundan keyin emas).
+   *  - Mijoz: ro'yxatdan (`customerId`) yoki ism + telefon. Telefon bo'yicha mavjud
+   *    mijozga bog'lanadi; yangi mijoz yaratilmaydi (o'yin hisob-kitobidagi kabi).
+   *  - TAKRORDAN HIMOYA: daftarni ko'chirishda bir qatorni ikki marta kiritish oson.
+   *    Shu mijozga shu sanada shu summa qo'lda kiritilgan bo'lsa — 409 DEBT_DUPLICATE;
+   *    xodim tasdiqlasa (`allowDuplicate`) yoziladi.
+   *  - Har yozuv audit jurnaliga tushadi (kim, kimga, qancha, qaysi sana).
+   */
+  async createManual(clubId: number, user: User, dto: CreateManualDebtDto): Promise<Debt> {
+    const amount = round2(dto.amount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new BadRequestException({ key: 'debts.invalidAmount' });
+    }
+    const today = localDayKey(await clubTimezone(this.dataSource, clubId), new Date());
+    const incurredOn = dto.incurredOn ?? today;
+    if (!isCalendarDate(incurredOn) || incurredOn < MIN_INCURRED_ON) {
+      throw new BadRequestException({ key: 'debts.invalidDate' });
+    }
+    if (incurredOn > today) throw new BadRequestException({ key: 'debts.futureDate' });
+    const description = dto.description?.trim() || null;
+
+    const created = await this.dataSource.transaction(async (manager) => {
+      let customerName = dto.customerName?.trim() || null;
+      let customerPhone = normalizePhone(dto.customerPhone);
+      let customerId: number | null = null;
+      if (dto.customerId !== undefined) {
+        // Ro'yxatdagi mijoz — ism va telefon yozuvdan (eng ishonchli manba)
+        const listed = await manager.findOne(Customer, { where: { id: dto.customerId, clubId } });
+        if (!listed) throw new BadRequestException({ key: 'debts.customerNotFound' });
+        customerName = listed.name;
+        customerPhone = listed.phone;
+        customerId = listed.id;
+      } else if (customerPhone) {
+        const linked = await manager.findOne(Customer, {
+          where: { clubId, phone: customerPhone },
+          select: { id: true },
+        });
+        customerId = linked?.id ?? null;
+      }
+      if (!customerName) throw new BadRequestException({ key: 'debts.customerRequired' });
+
+      if (!dto.allowDuplicate) {
+        // Kim: ro'yxatdagi mijoz -> telefon (faqat raqamlari: "+998…" va "998…" bir xil)
+        // -> ism (telefonsiz yozuvlar orasida, katta-kichik harfsiz)
+        const who =
+          customerId !== null
+            ? { sql: `"customerId" = $4`, value: customerId as number | string }
+            : customerPhone
+              ? { sql: `regexp_replace("customerPhone", '[^0-9]', '', 'g') = $4`, value: customerPhone.replace(/\D/g, '') }
+              : { sql: `"customerPhone" IS NULL AND lower("customerName") = lower($4)`, value: customerName };
+        const duplicates = (await manager.query(
+          `SELECT id FROM debts
+            WHERE "clubId" = $1 AND "source" = 'manual' AND "incurredOn" = $2 AND "totalDebt" = $3
+              AND ${who.sql}
+            LIMIT 1`,
+          [clubId, incurredOn, amount, who.value],
+        )) as Array<{ id: number }>;
+        if (duplicates.length > 0) {
+          throw new ConflictException({
+            key: 'debts.manualDuplicate',
+            code: 'DEBT_DUPLICATE',
+            args: { name: customerName, date: formatDay(incurredOn), amount: formatAmount(amount) },
+          });
+        }
+      }
+
+      return manager.save(Debt, {
+        clubId,
+        sessionId: null,
+        userId: user.id,
+        customerName,
+        customerPhone: customerPhone ?? null,
+        customerId,
+        tableAmount: 0,
+        barAmount: 0,
+        totalDebt: amount,
+        paidAmount: 0,
+        remainingDebt: amount,
+        description,
+        isPaid: false,
+        source: 'manual' as const,
+        incurredOn,
+      });
+    });
+
+    // Tranzaksiya muvaffaqiyatli yakunlangach (orqaga qaytgan yozuv izi qolmasin)
+    this.auditService?.log({
+      action: 'debt.manual_create',
+      clubId,
+      userId: user.id,
+      actorRole: user.role,
+      entity: 'debt',
+      entityId: created.id,
+      meta: {
+        amount,
+        customerName: created.customerName,
+        customerPhone: created.customerPhone,
+        customerId: created.customerId,
+        incurredOn,
+        description,
+        duplicateConfirmed: dto.allowDuplicate === true,
+      },
+    });
+
+    return (await this.debtRepo.findOne({
+      where: { id: created.id, clubId },
+      relations: { session: true, user: true },
+    })) as Debt;
   }
 
   /** Qarz to'lovlari tarixi (kim, qachon, qancha) */
