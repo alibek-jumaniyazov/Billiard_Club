@@ -400,7 +400,7 @@ const Landing = () => {
                         </li>
                       ))}
                       <li>
-                        <Link to="/download">{t('landing.navDownload')}</Link>
+                        <Link to="/download/">{t('landing.navDownload')}</Link>
                       </li>
                     </ul>
                   </nav>

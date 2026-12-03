@@ -6,6 +6,7 @@ import tiersText from './src/i18n/pages/tiers';
 import {
   CONTACT,
   DEFAULT_TRIAL_DAYS,
+  DOWNLOAD_PATH,
   LANDING_PATH,
   OG_IMAGE,
   SITE_ALT_NAMES,
@@ -166,7 +167,7 @@ const software = (lang: SeoLang, url: string, description: string) => ({
   operatingSystem: 'Windows, Android, Web',
   image: absoluteUrl(OG_IMAGE[lang]),
   screenshot: absoluteUrl(OG_IMAGE[lang]),
-  downloadUrl: absoluteUrl('/download'),
+  downloadUrl: absoluteUrl(DOWNLOAD_PATH),
   featureList: range(FEATURES).map((i) => fill(LANDING[lang][`feature${i}Title`])).filter(Boolean),
   offers: tierOffers(lang).map((offer) => ({
     '@type': 'Offer',
@@ -250,7 +251,7 @@ const landingBody = (lang: SeoLang) => {
 
   return `<div id="seo-static" lang="${lang}">
 <header><p><a href="${LANDING_PATH[lang]}">${SITE_NAME}</a></p>
-<nav><a href="#features">${f('navFeatures')}</a> · <a href="#pricing">${f('navPricing')}</a> · <a href="#faq">${f('navFaq')}</a> · <a href="/download">${f('navDownload')}</a> · <a href="/register">${f('navCta')}</a> · <a href="/login">${f('navLogin')}</a> · <a href="${LANDING_PATH[other]}" hreflang="${other}" lang="${other}">${other === 'ru' ? 'Русский' : "O'zbekcha"}</a></nav></header>
+<nav><a href="#features">${f('navFeatures')}</a> · <a href="#pricing">${f('navPricing')}</a> · <a href="#faq">${f('navFaq')}</a> · <a href="${DOWNLOAD_PATH}">${f('navDownload')}</a> · <a href="/register">${f('navCta')}</a> · <a href="/login">${f('navLogin')}</a> · <a href="${LANDING_PATH[other]}" hreflang="${other}" lang="${other}">${other === 'ru' ? 'Русский' : "O'zbekcha"}</a></nav></header>
 <main>
 <h1>${f('heroBadge')}</h1>
 <p><strong>${f('heroTitle')}</strong></p>
@@ -260,7 +261,7 @@ const landingBody = (lang: SeoLang) => {
 ${features.map((x) => `<h3>${esc(x.title)}</h3><p>${esc(x.desc)}</p>`).join('\n')}</section>
 <section id="lights"><h2>${f('lightsTitle')}</h2><p>${f('lightsDesc')}</p>${list(pick(lang, ['lightsB1', 'lightsB2', 'lightsB3', 'lightsB4']))}</section>
 <section id="offline"><h2>${f('offlineTitle')}</h2><p>${f('offlineDesc')}</p>${list(pick(lang, ['offlineB1', 'offlineB2', 'offlineB3']))}</section>
-<section id="devices"><h2>${f('devicesTitle')}</h2><p>${f('devicesDesc')}</p>${list(pick(lang, ['devicesB1', 'devicesB2', 'devicesB3']))}<p><a href="/download">${f('devicesCta')}</a></p></section>
+<section id="devices"><h2>${f('devicesTitle')}</h2><p>${f('devicesDesc')}</p>${list(pick(lang, ['devicesB1', 'devicesB2', 'devicesB3']))}<p><a href="${DOWNLOAD_PATH}">${f('devicesCta')}</a></p></section>
 <section id="how"><h2>${f('howTitle')}</h2><ol>${steps.map((x) => `<li><strong>${esc(x.title)}</strong> — ${esc(x.desc)}</li>`).join('')}</ol></section>
 <section id="pricing"><h2>${f('pricingTitle')}</h2><p>${f('pricingSubtitle')}</p>
 ${tierBlocks}
@@ -319,14 +320,14 @@ const downloadPage = (): Page => {
   return {
     file: 'download/index.html',
     lang: 'uz',
-    path: '/download',
+    path: DOWNLOAD_PATH,
     title: fill(d.metaTitle),
     description,
     keywords: fill(LANDING.uz.metaKeywords),
     image: OG_IMAGE.uz,
     imageAlt: fill(LANDING.uz.ogImageAlt),
     alternates: false,
-    jsonLd: [organization(), software('uz', absoluteUrl('/download'), description)],
+    jsonLd: [organization(), software('uz', absoluteUrl(DOWNLOAD_PATH), description)],
     body: downloadBody('uz'),
   };
 };
@@ -424,7 +425,7 @@ const sitemap = (date: string): string => {
 ${[
   url(LANDING_PATH.uz, '1.0', `${alternates}\n    ${image(OG_IMAGE.uz)}`),
   url(LANDING_PATH.ru, '1.0', `${alternates}\n    ${image(OG_IMAGE.ru)}`),
-  url('/download', '0.8'),
+  url(DOWNLOAD_PATH, '0.8'),
   url('/register', '0.7'),
   url('/login', '0.3'),
 ].join('\n')}

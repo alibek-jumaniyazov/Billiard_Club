@@ -56,6 +56,13 @@ export const SEARCH_VERIFICATION: { google?: string; yandex?: string; bing?: str
 /** Server standarti (platform-config: trialDays) — superadmin o'zgartirsa sahifa o'zi yangilanadi */
 export const DEFAULT_TRIAL_DAYS = 7;
 
+/**
+ * Yuklab olish sahifasi — oldindan yig'ilgan `download/index.html` (katalog), shuning uchun
+ * server `/download` ni `/download/` ga 301 qiladi. Canonical, sitemap va havolalar shu
+ * oxirgi manzilni ko'rsatadi — Google "pereadresatsiyali sahifa" deb belgilamasin.
+ */
+export const DOWNLOAD_PATH = '/download/';
+
 /** Qidiruv tizimlari indekslaydigan sahifalar; qolganlari (ish joyi, admin) — noindex */
 const PUBLIC_PATHS = new Set(['/', '/ru', '/download', '/register', '/login']);
 
@@ -74,5 +81,8 @@ export const langFromPath = (pathname: string): SeoLang | null => (/^\/ru(\/|$)/
 export const absoluteUrl = (path: string): string => `${SITE_ORIGIN}${path.startsWith('/') ? path : `/${path}`}`;
 
 /** Sahifaning asosiy (canonical) manzili: landing — tilga qarab, qolganlari — o'z yo'li */
-export const canonicalPath = (pathname: string, lang: SeoLang): string =>
-  isLandingPath(pathname) ? LANDING_PATH[lang] : normalize(pathname);
+export const canonicalPath = (pathname: string, lang: SeoLang): string => {
+  if (isLandingPath(pathname)) return LANDING_PATH[lang];
+  const p = normalize(pathname);
+  return p === '/download' ? DOWNLOAD_PATH : p;
+};

@@ -181,7 +181,7 @@ const Highlights = () => {
           className="lp-outline-btn"
           size="large"
           icon={<ApiOutlined />}
-          onClick={() => navigate('/download')}
+          onClick={() => navigate('/download/')}
         >
           {t('landing.devicesCta')} <ArrowRightOutlined />
         </Button>

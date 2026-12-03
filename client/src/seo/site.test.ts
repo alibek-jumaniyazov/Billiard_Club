@@ -9,7 +9,8 @@ describe('SEO manzillari', () => {
     expect(isLandingPath('/login')).toBe(false);
     expect(canonicalPath('/', 'uz')).toBe('/');
     expect(canonicalPath('/ru', 'ru')).toBe('/ru/');
-    expect(canonicalPath('/download/', 'ru')).toBe('/download');
+    expect(canonicalPath('/download/', 'ru')).toBe('/download/');
+    expect(canonicalPath('/download', 'uz')).toBe('/download/');
   });
 
   it('til manzildan aniqlanadi', () => {

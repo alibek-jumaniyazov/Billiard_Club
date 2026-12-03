@@ -189,7 +189,7 @@ const SiteHeader = ({ links, lang, onLang, onLogin, onStart }: SiteHeaderProps) 
                 {t(`landing.${link.key}`)}
               </a>
             ))}
-            <Link className="lp-header__link lp-header__link--secondary" to="/download">
+            <Link className="lp-header__link lp-header__link--secondary" to="/download/">
               {t('landing.navDownload')}
             </Link>
             <span
@@ -252,7 +252,7 @@ const SiteHeader = ({ links, lang, onLang, onLogin, onStart }: SiteHeaderProps) 
               variants={{ visible: { transition: { staggerChildren: 0.05, delayChildren: 0.12 } } }}
             >
               {[...links.map((link) => ({ key: link.id, href: `#${link.id}`, label: t(`landing.${link.key}`) })),
-                { key: 'download', href: '/download', label: t('landing.navDownload') }].map((item, i) => (
+                { key: 'download', href: '/download/', label: t('landing.navDownload') }].map((item, i) => (
                 <motion.li
                   key={item.key}
                   variants={{

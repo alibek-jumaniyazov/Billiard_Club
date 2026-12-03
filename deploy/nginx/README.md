@@ -97,3 +97,35 @@ tekshiring: landing, kirish, stollar, chek chop etish, hisobot (Excel yuklash).
 
 `include snippets/billiardclub-*.conf;` qatorlarini o'chiring va
 `sudo nginx -t && sudo systemctl reload nginx`.
+
+## www → asosiy domen (Google indekslash)
+
+`https://www.billiardclub.uz/` hozir 200 qaytaradi — Google uni dublikat sahifa deb ko'radi.
+Asosiy domen `billiardclub.uz` (canonical, sitemap shunda). `www` ni 301 bilan yo'naltiring:
+
+1. Mavjud `server { }` dagi `server_name` dan `www.billiardclub.uz` ni olib tashlang
+   (faqat `server_name billiardclub.uz;` qolsin).
+2. Alohida blok qo'shing (sertifikat `www` ni ham qamrab olishi kerak — hozirgisi qamraydi,
+   chunki `https://www…` ochilyapti):
+
+   ```nginx
+   server {
+       listen 443 ssl;
+       server_name www.billiardclub.uz;
+       # … ssl_certificate / ssl_certificate_key — asosiy blokdagi bilan bir xil …
+       return 301 https://billiardclub.uz$request_uri;
+   }
+   ```
+
+3. `sudo nginx -t && sudo systemctl reload nginx`
+
+Tekshiruv:
+
+```bash
+curl -sI https://www.billiardclub.uz/ | grep -iE '^(HTTP|location)'   # 301 → https://billiardclub.uz/
+curl -sI https://billiardclub.uz/download/ | head -1                  # 200 (sitemap'dagi manzil)
+```
+
+Search Console'da: "Страница с переадресацией" va "Заблокировано в файле robots.txt" ro'yxatini
+ochib, **Проверить исправление** tugmasini bosing. robots.txt bloklagan sahifalar (`/dashboard`,
+`/tables` va h.k.) — kirishsiz ochilmaydigan ish joyi sahifalari, ular ataylab yopilgan.

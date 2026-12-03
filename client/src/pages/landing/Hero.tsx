@@ -144,10 +144,10 @@ const Hero = ({ onStart }: { onStart: () => void }) => {
   /* Platformalar — dastur qayerda ishlashi birinchi ekranda */
   const platforms = (
     <div className="lp-platforms">
-      <Link to="/download#windows" className="lp-platform">
+      <Link to="/download/#windows" className="lp-platform">
         <WindowsFilled aria-hidden /> Windows
       </Link>
-      <Link to="/download#android" className="lp-platform">
+      <Link to="/download/#android" className="lp-platform">
         <AndroidFilled aria-hidden /> Android
       </Link>
       <Link to="/login" className="lp-platform">
