@@ -132,6 +132,22 @@ describe('navbat yozuvlari: offlineAt, tana va bog‘liqlik kalitlari', () => {
     });
   });
 
+  it('vaqti tugab to‘xtagan o‘yin hisob-kitobi — chiroq markazi uchun to‘xtash payti yoziladi', async () => {
+    // Server to'xtatgan o'yin
+    await queueEndSession(table(1), session({
+      status: 'paused', pausedAt: '2026-11-21T17:30:00.000Z', expiredAt: '2026-11-21T17:30:00.000Z',
+    }), { payments: [{ method: 'cash', amount: 20000 }], expectedBarAmount: 0 }, 20000, 'k10', NOW);
+    expect(last().meta).toMatchObject({ kind: 'session.end', timeUpAt: '2026-11-21T17:30:00.000Z' });
+    // Tugash payti o'tgan, holati hali yangilanmagan o'yin — o'sha payt
+    await queueEndSession(table(1), session({ planEndsAt: '2026-11-21T17:40:00.000Z' }),
+      { payments: [], expectedBarAmount: 0 }, 0, 'k11', NOW);
+    expect(last().meta).toMatchObject({ timeUpAt: '2026-11-21T17:40:00.000Z' });
+    // Oddiy o'yin — maydon yo'q (chiroq "o'yin tugadi" kechikishi bilan o'chadi)
+    await queueEndSession(table(1), session({ planEndsAt: '2026-11-21T18:40:00.000Z' }),
+      { payments: [], expectedBarAmount: 0 }, 0, 'k12', NOW);
+    expect(last().meta).not.toHaveProperty('timeUpAt');
+  });
+
   it('ro‘yxatdagi mijozsiz qarz navbatga YOZILMAYDI', async () => {
     await expect(queueEndSession(table(1), session(), {
       payments: [], expectedBarAmount: 0, isDebt: true, isTableDebt: true, customerName: 'Erkin ism',
@@ -198,9 +214,9 @@ describe('oflayn ko‘chirish va bekor qilish — ekran va chiroq markazi', () =
 
     const hub = buildLightHubView(view, entries, NOW - 60_000, NOW);
     expect(hub.tables).toEqual([
-      { tableId: 1, session: null, since: AT, pending: true, endedAt: AT },
-      { tableId: 2, session: 'active', since: AT, pending: true, endedAt: null },
-      { tableId: 3, session: null, since: AT, pending: true, endedAt: AT },
+      { tableId: 1, session: null, since: AT, pending: true, endedAt: AT, planEndsAt: null, timeUpAt: null },
+      { tableId: 2, session: 'active', since: AT, pending: true, endedAt: null, planEndsAt: null, timeUpAt: null },
+      { tableId: 3, session: null, since: AT, pending: true, endedAt: AT, planEndsAt: null, timeUpAt: null },
     ]);
   });
 });

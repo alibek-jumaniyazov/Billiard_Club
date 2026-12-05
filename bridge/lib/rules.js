@@ -12,11 +12,16 @@
  *
  * Ustuvorlik (yuqoridan pastga, birinchi mos kelgani g'olib):
  *   1. Qo'lda boshqaruv (override) muddati tugamagan bo'lsa — o'sha qiymat
- *   2. O'yin faol — yoniq
- *   3. O'yin pauzada — yoniq (klubda "pauzada o'chsin" yoqilmagan bo'lsa)
- *   4. O'yin tugaganiga `offDelaySec` soniyadan kam vaqt o'tgan — yoniq (grace)
- *   5. `preOnMinutes` daqiqa ichida bron boshlanadi — yoniq
- *   6. Aks holda — o'chiq
+ *   2. O'yin faol — yoniq; lekin o'yin cheklovi ("30 daqiqaga") tugagan bo'lsa
+ *      (`planEndsAt` o'tgan) — o'chiq, AYNAN tugash soniyasidan
+ *   3. O'yin cheklovi tugab to'xtagan (to'lanmagan) o'yin (`timeUpAt`) — o'chiq;
+ *      grace ham, bron oldidan yoqish ham qo'llanmaydi (server: paused + timeUp)
+ *   4. O'yin pauzada — yoniq (klubda "pauzada o'chsin" yoqilmagan bo'lsa)
+ *   5. O'yin tugaganiga `offDelaySec` soniyadan kam vaqt o'tgan — yoniq (grace)
+ *   6. `preOnMinutes` daqiqa ichida bron boshlanadi — yoniq
+ *   7. Aks holda — o'chiq
+ * Vaqti tugagan o'yin odatda `session: null` + `timeUpAt` bo'lib keladi (eski chiroq
+ * markazi ham uni "o'yin yo'q" deb chiroqni o'chirsin) — 3-qoida.
  *
  * Barcha vaqtlar millisekundda (epoch) va SERVER soatida beriladi.
  */
@@ -38,6 +43,11 @@ function normalizeRules(raw) {
   };
 }
 
+/** Faol o'yin cheklovi ("30 daqiqaga") shu paytgacha tugaganmi */
+function planEnded(input, now) {
+  return Number.isFinite(input.planEndsAt) && input.planEndsAt <= now;
+}
+
 /** Qo'lda boshqaruv hozir kuchdami */
 function overrideActive(override, now) {
   return Boolean(
@@ -56,6 +66,8 @@ function overrideActive(override, now) {
  * @param {'active'|'paused'|null} input.session  stoldagi ochiq o'yin holati
  * @param {number|null} input.lastEndAt           oxirgi o'yin tugagan vaqt
  * @param {number[]} input.reservations           kutilayotgan bronlarning boshlanish vaqtlari
+ * @param {number|null} [input.planEndsAt]        faol o'yin cheklovi tugaydigan payt
+ * @param {number|null} [input.timeUpAt]          o'yin cheklov tugagani uchun to'xtagan payt
  * @param {object} rules                          { offOnPause, offDelaySec, preOnMinutes }
  * @param {number} now
  * @returns {boolean}
@@ -63,7 +75,8 @@ function overrideActive(override, now) {
 function resolveDesired(input, rules, now) {
   const r = normalizeRules(rules);
   if (overrideActive(input.override, now)) return input.override.on;
-  if (input.session === 'active') return true;
+  if (input.session === 'active') return !planEnded(input, now);
+  if (Number.isFinite(input.timeUpAt)) return false;
   if (input.session === 'paused') return !r.offOnPause;
   // Server: fin."endTime" > now() - offDelaySec (qat'iy katta)
   if (r.offDelaySec > 0 && Number.isFinite(input.lastEndAt)
@@ -80,7 +93,8 @@ function resolveDesired(input, rules, now) {
 
 /**
  * Natija VAQT o'tishi bilan o'zgarishi mumkin bo'lgan eng yaqin kelajak vaqti
- * (override muddati tugashi, grace tugashi, bron oynasining ochilishi/yopilishi).
+ * (override muddati tugashi, o'yin cheklovi tugashi, grace tugashi, bron oynasining
+ * ochilishi/yopilishi).
  * Chiroq markazi shu vaqtga taymer qo'yadi — internet bo'lmasa ham o'yin
  * tugagach kechikish va bron oldidan yoqish o'z vaqtida ishlaydi.
  *
@@ -90,6 +104,10 @@ function nextChangeAt(input, rules, now) {
   const r = normalizeRules(rules);
   const candidates = [];
   if (overrideActive(input.override, now)) candidates.push(input.override.until);
+  // "30 daqiqaga" o'yin: chiroq AYNAN tugash soniyasida o'chadi (internetsiz ham)
+  if (input.session === 'active' && Number.isFinite(input.planEndsAt) && input.planEndsAt > now) {
+    candidates.push(input.planEndsAt);
+  }
   if (r.offDelaySec > 0 && Number.isFinite(input.lastEndAt)) {
     const end = input.lastEndAt + r.offDelaySec * 1000;
     if (end > now) candidates.push(end);
@@ -105,4 +123,4 @@ function nextChangeAt(input, rules, now) {
   return candidates.length ? Math.min(...candidates) : null;
 }
 
-module.exports = { DEFAULT_RULES, normalizeRules, overrideActive, resolveDesired, nextChangeAt };
+module.exports = { DEFAULT_RULES, normalizeRules, overrideActive, planEnded, resolveDesired, nextChangeAt };

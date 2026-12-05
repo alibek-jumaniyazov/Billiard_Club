@@ -3,12 +3,15 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import { Interval } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, DataSource, EntityManager, In, IsNull, Repository } from 'typeorm';
 import { AuditService } from '../../common/audit/audit.service';
+import { returningRows } from '../../common/db/returning-rows';
 import { normalizeRoundingStep, settleTableRounding } from '../../common/money/table-rounding';
 import { clubTimezone, parseDateParts, zonedMidnight } from '../../common/time/club-day';
 import { clampOfflineAt } from '../../common/time/offline-at';
@@ -44,8 +47,18 @@ import {
   UpdateSessionPaymentsDto,
 } from './dto/sessions.dto';
 import { checkLimitAmount, LIMIT_MAX_MINUTES, LIMIT_MIN_MINUTES } from './session-limit';
+import { computePlanEndMs } from './session-plan';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * Vaqti tugagan o'yinlarni to'xtatuvchi fon tekshiruvi oralig'i. Pul va kassa ekrani
+ * bunga bog'liq EMAS (to'xtash payti — rejadagi tugash payti, tekshiruv ishlagan payt
+ * emas; kassa va chiroq markazi tugashni o'zi aynan o'sha soniyada hisoblaydi).
+ * Oraliq faqat holat bazaga qanchalik tez muhrlanishini va server boshqaradigan
+ * (DIRECT) chiroqlar qanchalik tez o'chishini belgilaydi.
+ */
+const TIME_UP_SWEEP_MS = 2000;
 
 /** Xato matni uchun summa: butun so'mgacha, ming ajratkichli ("3 334") */
 const formatAmount = (n: number) => new Intl.NumberFormat('ru-RU').format(n);
@@ -142,6 +155,10 @@ interface SegmentBillingItem {
  */
 @Injectable()
 export class SessionsService {
+  private readonly logger = new Logger(SessionsService.name);
+  /** Fon tekshiruvi bir vaqtda faqat bitta ishlasin (sekin baza — ustma-ust tushmasin) */
+  private timeUpSweepRunning = false;
+
   constructor(
     private readonly dataSource: DataSource,
     @InjectRepository(Session) private readonly sessionRepo: Repository<Session>,
@@ -291,6 +308,8 @@ export class SessionsService {
         live: false,
         startTime: session.startTime,
         endTime: session.endTime,
+        // O'yin vaqti tugagani uchun avtomatik to'xtagan bo'lsa — qachon
+        timeUpAt: session.expiredAt,
         durationSeconds: session.durationSeconds,
         durationMinutes: session.durationMinutes,
         totalPausedMs: session.totalPausedMs,
@@ -308,10 +327,26 @@ export class SessionsService {
       };
     }
 
+    // VAQTI TUGAGAN O'YIN: hisob tugash paytida muzlagan. Fon tekshiruvi holatni hali
+    // bazaga yozmagan bo'lsa ham (2 soniyagacha) chek aynan shu paytdagi summani beradi —
+    // kassa oynasi bilan server yakuni bir so'mga ham farq qilmasin
+    let status = session.status;
+    let pausedAt = session.pausedAt;
+    let timeUpAt: Date | null = session.status === SessionStatus.PAUSED ? session.expiredAt : null;
+    if (
+      status === SessionStatus.ACTIVE &&
+      session.planEndsAt &&
+      new Date(session.planEndsAt).getTime() <= now.getTime()
+    ) {
+      status = SessionStatus.PAUSED;
+      pausedAt = session.planEndsAt;
+      timeUpAt = session.planEndsAt;
+    }
+
     // Joriy tugallanmagan pauza (pauzada turgan bo'lsa)
     const currentPauseMs =
-      session.status === SessionStatus.PAUSED && session.pausedAt
-        ? Math.max(0, now.getTime() - new Date(session.pausedAt).getTime())
+      status === SessionStatus.PAUSED && pausedAt
+        ? Math.max(0, now.getTime() - new Date(pausedAt).getTime())
         : 0;
     const totalPausedMs = session.totalPausedMs + currentPauseMs;
     const activeMs = Math.max(
@@ -345,11 +380,15 @@ export class SessionsService {
     return {
       serverNow: now.toISOString(),
       sessionId: session.id,
-      status: session.status,
+      status,
       live: true,
       startTime: session.startTime,
-      pausedAt: session.pausedAt,
+      pausedAt,
       totalPausedMs,
+      // Faol o'yin cheklovi tugaydigan payt — kassa oynasi summani AYNAN shu paytda muzlatadi
+      planEndsAt: status === SessionStatus.ACTIVE ? session.planEndsAt : null,
+      // O'yin cheklov tugagani uchun to'xtagan payt (to'lanmagan, hisob-kitob kutilmoqda)
+      timeUpAt,
       durationSeconds,
       durationMinutes: Math.ceil(durationSeconds / 60),
       pricePerHour: currentPricePerHour,
@@ -490,6 +529,11 @@ export class SessionsService {
         pausedMs: 0,
       });
 
+      // Cheklovli o'yin ("30 daqiqaga", "50 000 so'mga"): AYNAN tugash payti. Oflayn
+      // boshlangan va kech kelgan o'yinning vaqti allaqachon tugagan bo'lsa — o'sha
+      // paytda to'xtagan holda yoziladi (kassada ham shunday to'xtagan edi)
+      await this.refreshPlanEnd(manager, session, startTime);
+
       // DIQQAT: bu yerda BO'SH buyurtma YARATILMAYDI. Avval har sessiyaga
       // 0 so'mlik OPEN buyurtma yozilardi — u bar statistikasini shishirar,
       // buyurtmalar ro'yxatini axlat qatorlar bilan to'ldirar va orders.createdAt
@@ -515,19 +559,29 @@ export class SessionsService {
   }
 
   async pause(clubId: number, id: number, dto: OfflineAtDto = {}) {
+    const offline = dto.offlineAt !== undefined;
     const result = await this.dataSource.transaction(async (manager) => {
       const session = await this.lockSession(manager, clubId, id);
-      if (session.status !== SessionStatus.ACTIVE) {
-        throw new BadRequestException({ key: 'sessions.onlyActivePausable' });
-      }
       // OFLAYN: pauza internetsiz bosilgan bo'lsa HAQIQIY vaqti klientdan
       // keladi. Aks holda navbat yuborilgan payt yozilib, oflayn o'tgan pauza
       // vaqti mijozga hisoblanib ketardi. Quyi chegara — sessiya boshlanishi.
       const [pausedAt] = clampOfflineAt(dto.offlineAt, session.startTime);
-      await manager.update(Session, id, {
-        status: SessionStatus.PAUSED,
-        pausedAt,
-      });
+      await this.settleTimeUp(manager, session, pausedAt);
+      if (this.isTimeUp(session)) {
+        // O'yin vaqti tugagani uchun allaqachon to'xtagan. Oflayn navbatdagi takroriy
+        // pauza — zararsiz (o'yin baribir to'xtagan): navbat to'xtab qolmasin
+        if (!offline) throw new BadRequestException({ key: 'sessions.timeUp' });
+      } else {
+        if (session.status !== SessionStatus.ACTIVE) {
+          throw new BadRequestException({ key: 'sessions.onlyActivePausable' });
+        }
+        // Pauzada cheklov tugash payti yo'q — davom ettirilganda qayta hisoblanadi
+        await manager.update(Session, id, {
+          status: SessionStatus.PAUSED,
+          pausedAt,
+          planEndsAt: null,
+        });
+      }
       const fresh = await manager.findOne(Session, { where: { id }, relations: { table: true } });
       return { ...fresh!, serverNow: new Date().toISOString() };
     });
@@ -563,7 +617,11 @@ export class SessionsService {
   /**
    * O'yin vaqti cheklovini o'zgartirish: belgilangan vaqt ("+30 daqiqa"),
    * summa limiti yoki cheklovni olib tashlash (UpdatePlanDto izohiga qarang).
-   * Pulga ta'sir qilmaydi — faqat ogohlantirish chegarasi.
+   * Cheklov tugagan onda o'yin avtomatik to'xtaydi (session-plan.ts).
+   *
+   * VAQTI TUGAGAN o'yinda bu — UZAYTIRISH: o'yin amal paytidan davom etadi (chiroq
+   * yonadi), tugashdan beri o'tgan kutish hisoblanmaydi (pauza kabi). Cheklov olib
+   * tashlansa o'yin cheklovsiz davom etadi.
    *
    * OFLAYN (`offlineAt` bor): kassir qiymatni internetsiz paytda kiritgan va
    * narxga bog'liq tekshiruvlar (5 daqiqa / 24 soat, bepul stol) o'sha payt
@@ -576,7 +634,7 @@ export class SessionsService {
    */
   async updatePlan(clubId: number, id: number, dto: UpdatePlanDto) {
     const offline = dto.offlineAt !== undefined;
-    return this.dataSource.transaction(async (manager) => {
+    const result = await this.dataSource.transaction(async (manager) => {
       const session = await this.lockSession(manager, clubId, id);
       if (session.status !== SessionStatus.ACTIVE && session.status !== SessionStatus.PAUSED) {
         throw new BadRequestException({ key: 'sessions.alreadyEnded' });
@@ -584,6 +642,9 @@ export class SessionsService {
       if (dto.plannedMinutes != null && dto.limitAmount != null) {
         throw new BadRequestException({ key: 'sessions.planOrLimit' });
       }
+      // Amal payti (oflayn — kassada bosilgan payt): cheklov holati shu paytga moslanadi
+      const [at] = clampOfflineAt(dto.offlineAt, session.startTime);
+      await this.settleTimeUp(manager, session, at);
 
       let limitAmount: number | null = null;
       if (dto.limitAmount != null) {
@@ -604,19 +665,55 @@ export class SessionsService {
         if (problem) throw problem;
       }
 
+      // VAQTI TUGAGAN o'yin uzaytirildi (yoki cheklov olib tashlandi): o'yin AMAL
+      // paytidan davom etadi. Tugashdan beri o'tgan kutish — pauza kabi hisoblanmaydi
+      // (resume() bilan bir xil: sessiyaga ham, joriy ochiq segmentga ham yoziladi)
+      if (this.isTimeUp(session) && session.pausedAt) {
+        const resumedAt = new Date(Math.max(at.getTime(), new Date(session.pausedAt).getTime()));
+        const waitedMs = resumedAt.getTime() - new Date(session.pausedAt).getTime();
+        const patch = {
+          status: SessionStatus.ACTIVE,
+          pausedAt: null,
+          expiredAt: null,
+          totalPausedMs: session.totalPausedMs + waitedMs,
+        };
+        await manager.update(Session, id, patch);
+        await manager.increment(SessionSegment, { sessionId: id, endedAt: IsNull() }, 'pausedMs', waitedMs);
+        Object.assign(session, patch);
+      }
+
       // Ikkalasi bir-birini istisno qiladi: biri qo'yilsa ikkinchisi tozalanadi
-      await manager.update(Session, id, {
+      const plan = {
         plannedMinutes: limitAmount !== null ? null : (dto.plannedMinutes ?? null),
         limitAmount,
-      });
+      };
+      await manager.update(Session, id, plan);
+      Object.assign(session, plan);
+      // Yangi cheklovning AYNAN tugash payti (pauzadagi o'yinda — davom ettirilganda)
+      await this.refreshPlanEnd(manager, session, at);
       const fresh = await manager.findOne(Session, { where: { id }, relations: { table: true } });
       return { ...fresh!, serverNow: new Date().toISOString() };
     });
+
+    // Chiroq: uzaytirilgan o'yinda yana yonadi, yangi tugash payti chiroq markaziga yetadi
+    void this.lights?.onSessionChanged(clubId, result.tableId).catch(() => undefined);
+    return result;
   }
 
   async resume(clubId: number, id: number, dto: OfflineAtDto = {}) {
+    const offline = dto.offlineAt !== undefined;
     const result = await this.dataSource.transaction(async (manager) => {
       const session = await this.lockSession(manager, clubId, id);
+      const [requestedAt] = clampOfflineAt(dto.offlineAt, session.startTime);
+      await this.settleTimeUp(manager, session, requestedAt);
+      if (this.isTimeUp(session)) {
+        // Vaqti tugagan o'yin oddiy "davom ettirish" bilan qaytmaydi — cheklov baribir
+        // tugagan. Uzaytirish (updatePlan) yoki hisob-kitob kerak. Oflayn navbatdagi
+        // takror esa zararsiz: o'yin to'xtagan holda qoladi, navbat to'xtab qolmaydi
+        if (!offline) throw new BadRequestException({ key: 'sessions.timeUp' });
+        const fresh = await manager.findOne(Session, { where: { id }, relations: { table: true } });
+        return { ...fresh!, serverNow: new Date().toISOString() };
+      }
       if (session.status !== SessionStatus.PAUSED || !session.pausedAt) {
         throw new BadRequestException({ key: 'sessions.notPaused' });
       }
@@ -628,11 +725,12 @@ export class SessionsService {
         0,
         resumedAt.getTime() - new Date(session.pausedAt).getTime(),
       );
-      await manager.update(Session, id, {
+      const patch = {
         status: SessionStatus.ACTIVE,
         pausedAt: null,
         totalPausedMs: session.totalPausedMs + pausedDuration,
-      });
+      };
+      await manager.update(Session, id, patch);
       // Pauza JORIY ochiq segmentga ham yoziladi — segment hisobi to'g'ri bo'lishi uchun
       // (sessiya qatori qulfi ostidamiz, parallel resume bo'lishi mumkin emas)
       await manager.increment(
@@ -641,6 +739,9 @@ export class SessionsService {
         'pausedMs',
         pausedDuration,
       );
+      Object.assign(session, patch);
+      // Cheklovli o'yin: pauza qancha davom etgan bo'lsa, tugash payti shuncha suriladi
+      await this.refreshPlanEnd(manager, session, resumedAt);
       const fresh = await manager.findOne(Session, { where: { id }, relations: { table: true } });
       return { ...fresh!, serverNow: new Date().toISOString() };
     });
@@ -674,6 +775,13 @@ export class SessionsService {
     const offline = dto.offlineAt !== undefined;
     const { data: result, offlineApplied } = await this.dataSource.transaction(async (manager) => {
       const session = await this.lockSession(manager, clubId, id);
+      // Cheklov holati ko'chirish PAYTIGA moslanadi (oflayn — kassada bosilgan payt)
+      const [requestedAt] = clampOfflineAt(dto.offlineAt, session.startTime);
+      await this.settleTimeUp(manager, session, requestedAt);
+      // Vaqti tugagan (to'xtagan) o'yinni ko'chirib bo'lmaydi — avval uzaytirish kerak
+      if (this.isTimeUp(session)) {
+        throw new BadRequestException({ key: 'sessions.timeUp' });
+      }
       if (!offline && session.status === SessionStatus.PAUSED) {
         throw new BadRequestException({ key: 'sessions.transferWhilePaused' });
       }
@@ -775,6 +883,10 @@ export class SessionsService {
         // Ko'rsatish uchun joriy segment narxi; hisob baribir segmentlar bo'yicha
         pricePerHour: newTable.pricePerHour,
       });
+      session.pricePerHour = newTable.pricePerHour;
+      // Summa limiti: qolgan pul YANGI stol narxida vaqtga aylanadi — tugash payti
+      // qayta hisoblanadi (belgilangan vaqtda o'zgarmaydi)
+      await this.refreshPlanEnd(manager, session, at);
 
       // Ochiq buyurtma ham yangi stolga ko'chadi: aks holda ko'chirilgandan
       // keyin buyurtilgan ichimliklar buyurtmalar ro'yxatida va stol bo'yicha
@@ -864,6 +976,14 @@ export class SessionsService {
         throw new BadRequestException({ key: 'sessions.alreadyEnded' });
       }
 
+      // VAQTI TUGAGAN O'YIN: hisob AYNAN tugash paytigacha — fon tekshiruvi hali yetmagan
+      // bo'lsa ham, hisob-kitob tugashdan keyingi vaqtni hisoblamaydi. Oflayn yakun
+      // tugashdan OLDIN bosilgan bo'lsa — o'sha paytgacha (to'xtash qaytariladi)
+      const [requestedEnd] = offline
+        ? clampOfflineAt(dto.offlineAt, session.startTime)
+        : [new Date()];
+      await this.settleTimeUp(manager, session, requestedEnd);
+
       const table = await manager.findOne(Table, {
         where: { id: session.tableId },
         lock: { mode: 'pessimistic_write' },
@@ -884,9 +1004,10 @@ export class SessionsService {
           : 0,
         ...segments.map((s) => new Date(s.startedAt).getTime()),
       );
+      // Onlayn: cheklov tekshirilgan AYNAN o'sha payt (oraliqda tugash o'tib ketmasin)
       const [endTime, endClamped] = offline
         ? clampOfflineAt(dto.offlineAt, new Date(floorMs))
-        : [new Date(), false];
+        : [requestedEnd, false];
       const currentPauseMs =
         session.status === SessionStatus.PAUSED && session.pausedAt
           ? Math.max(0, endTime.getTime() - new Date(session.pausedAt).getTime())
@@ -1158,6 +1279,8 @@ export class SessionsService {
         ...(customerId !== null ? { customerId } : {}),
         notes: dto.notes ?? session.notes,
         pausedAt: null,
+        // expiredAt tarix uchun qoladi ("vaqt tugagani uchun to'xtagan o'yin")
+        planEndsAt: null,
       });
 
       if (table) {
@@ -1434,6 +1557,11 @@ export class SessionsService {
       if (session.status !== SessionStatus.ACTIVE && session.status !== SessionStatus.PAUSED) {
         throw new BadRequestException({ key: 'sessions.onlyActiveCancellable' });
       }
+      // Bekor qilinayotgan summa ham vaqti tugagan o'yinda tugash paytigacha hisoblanadi
+      const [requestedEnd] = offline
+        ? clampOfflineAt(dto.offlineAt, session.startTime)
+        : [new Date()];
+      await this.settleTimeUp(manager, session, requestedEnd);
 
       const orders = await manager.find(Order, {
         where: { sessionId: session.id, status: OrderStatus.OPEN },
@@ -1449,7 +1577,7 @@ export class SessionsService {
         order: { startedAt: 'ASC', id: 'ASC' },
       });
 
-      let endTime = new Date();
+      let endTime = requestedEnd;
       if (offline) {
         const floorMs = Math.max(
           new Date(session.startTime).getTime(),
@@ -1523,6 +1651,7 @@ export class SessionsService {
         totalAmount: 0,
         notes: dto.reason?.trim() || session.notes,
         pausedAt: null,
+        planEndsAt: null,
       });
       await manager.update(Table, session.tableId, { status: TableStatus.FREE });
 
@@ -1570,6 +1699,164 @@ export class SessionsService {
     // Chiroq — fire-and-forget; xato sessiyani buzmaydi
     void this.lights?.onSessionChanged(clubId, result.tableId).catch(() => undefined);
     return result;
+  }
+
+  /* ------------------------------------------ O'yin vaqti cheklovi tugashi */
+
+  /**
+   * FON TEKSHIRUVI: cheklovi ("30 daqiqaga", "50 000 so'mga") tugagan faol o'yinlarni
+   * AYNAN tugash paytida to'xtatadi va stol chirog'ini o'chiradi (onSessionChanged).
+   * O'yin "to'lanmagan" holatda stolda qoladi — kassir hisob-kitob qiladi yoki uzaytiradi.
+   *
+   * Bitta atomar UPDATE: parallel amal (hisob-kitob, pauza, uzaytirish) bilan
+   * to'qnashmaydi — qator qulfini kutadi va shartni yangi qiymat bo'yicha qayta
+   * tekshiradi; bir nechta server nusxasida ham har o'yin faqat bir marta to'xtaydi.
+   * To'xtash payti (pausedAt) — rejadagi tugash payti, tekshiruv ishlagan payt emas:
+   * kechikish pulga ta'sir qilmaydi.
+   *
+   * @returns to'xtatilgan o'yinlar soni
+   */
+  @Interval(TIME_UP_SWEEP_MS)
+  async stopTimeUpSessions(): Promise<number> {
+    if (this.timeUpSweepRunning) return 0;
+    this.timeUpSweepRunning = true;
+    try {
+      const rows = returningRows<{
+        id: number;
+        clubId: number;
+        tableId: number;
+        expiredAt: Date;
+        plannedMinutes: number | null;
+        limitAmount: string | number | null;
+      }>(
+        await this.dataSource.query(
+          `UPDATE sessions
+              SET status = 'paused',
+                  "pausedAt" = "planEndsAt",
+                  "expiredAt" = "planEndsAt",
+                  "planEndsAt" = NULL,
+                  "updatedAt" = now()
+            WHERE status = 'active'
+              AND "planEndsAt" IS NOT NULL
+              AND "planEndsAt" <= now()
+        RETURNING id, "clubId", "tableId", "expiredAt", "plannedMinutes", "limitAmount"`,
+        ),
+      );
+      for (const row of rows) {
+        const clubId = Number(row.clubId);
+        // Kim to'xtatdi: tizim (foydalanuvchi yo'q) — o'yinlar tarixida izlanadigan bo'lsin
+        this.auditService?.log({
+          action: 'session.time_up',
+          clubId,
+          entity: 'session',
+          entityId: Number(row.id),
+          meta: {
+            tableId: Number(row.tableId),
+            expiredAt: new Date(row.expiredAt).toISOString(),
+            plannedMinutes: row.plannedMinutes ?? null,
+            limitAmount: row.limitAmount == null ? null : Number(row.limitAmount),
+          },
+        });
+        // Chiroq — fire-and-forget; xato o'yinni buzmaydi
+        void this.lights?.onSessionChanged(clubId, Number(row.tableId)).catch(() => undefined);
+      }
+      return rows.length;
+    } catch (err) {
+      this.logger.error(`Vaqti tugagan o'yinlarni to'xtatishda xato: ${(err as Error).message}`);
+      return 0;
+    } finally {
+      this.timeUpSweepRunning = false;
+    }
+  }
+
+  /** O'yin cheklovi tugagani uchun to'xtagan (to'lanmagan, hisob-kitob kutilmoqda) */
+  private isTimeUp(session: Session): boolean {
+    return session.status === SessionStatus.PAUSED && session.expiredAt != null;
+  }
+
+  /**
+   * O'yin cheklovi holatini AMAL paytiga moslaydi (amal hisobidan OLDIN chaqiriladi):
+   *  1. O'yin cheklov tugagani uchun to'xtagan, amal esa (oflayn navbatdan) undan OLDIN
+   *     bosilgan — to'xtash qaytariladi: o'sha paytda o'yin hali davom etayotgan edi.
+   *     Amaldan keyin tugash payti qayta hisoblanadi (refreshPlanEnd) va o'yin kerak
+   *     bo'lsa yana to'g'ri paytda to'xtaydi.
+   *  2. Faol o'yin cheklovi amal paytigacha tugagan (fon tekshiruvi hali yetmagan) —
+   *     o'yin AYNAN tugash paytida to'xtatiladi: amal (masalan hisob-kitob) tugashdan
+   *     keyingi vaqtni hisoblamaydi.
+   * Sessiya qatori qulflangan bo'lishi SHART; `session` obyekti ham yangilanadi.
+   */
+  private async settleTimeUp(manager: EntityManager, session: Session, at: Date): Promise<void> {
+    const atMs = at.getTime();
+    if (this.isTimeUp(session) && atMs < new Date(session.expiredAt as Date).getTime()) {
+      // To'xtashdan beri sessiyada hech narsa o'zgarmagan (har qanday amal to'xtashni
+      // bekor qiladi) — to'xtashdan oldingi holat aynan qaytadi
+      const patch = {
+        status: SessionStatus.ACTIVE,
+        pausedAt: null,
+        planEndsAt: session.expiredAt,
+        expiredAt: null,
+      };
+      await manager.update(Session, session.id, patch);
+      Object.assign(session, patch);
+    }
+    if (
+      session.status === SessionStatus.ACTIVE &&
+      session.planEndsAt &&
+      new Date(session.planEndsAt).getTime() <= atMs
+    ) {
+      const stoppedAt = new Date(session.planEndsAt);
+      const patch = {
+        status: SessionStatus.PAUSED,
+        pausedAt: stoppedAt,
+        expiredAt: stoppedAt,
+        planEndsAt: null,
+      };
+      await manager.update(Session, session.id, patch);
+      Object.assign(session, patch);
+    }
+  }
+
+  /**
+   * Cheklov tugaydigan paytni QAYTA hisoblaydi va yozadi — FAOL o'yinning vaqti yoki
+   * cheklovi o'zgargan har amaldan keyin (boshlash, davom ettirish, uzaytirish,
+   * ko'chirish). Pauzadagi va cheklovsiz o'yinda — null.
+   *
+   * `floorAt` — amal payti. Hisoblangan payt undan OLDIN chiqsa (masalan limit
+   * allaqachon o'ynalgan summadan kichik qilib qo'yildi) o'yin AMAL PAYTIDA to'xtaydi:
+   * o'tmishga qaytib, chiroq yoniq o'ynalgan vaqt hisobdan chiqarib tashlanmaydi.
+   *
+   * Tugash payti hozirdan oldin bo'lsa (oflayn navbatdan kech kelgan amal) o'yin darhol
+   * o'sha paytda to'xtatiladi. Sessiya qatori qulflangan bo'lishi SHART.
+   */
+  private async refreshPlanEnd(manager: EntityManager, session: Session, floorAt: Date): Promise<void> {
+    let planEndsAt: Date | null = null;
+    if (
+      session.status === SessionStatus.ACTIVE &&
+      (session.plannedMinutes != null || session.limitAmount != null)
+    ) {
+      let segments: SessionSegment[] = [];
+      let fallbackPrice = 0;
+      // Segmentlar faqat summa limitida kerak (oldingi stollar summasi, joriy narx)
+      if (session.limitAmount != null) {
+        segments = await manager.find(SessionSegment, {
+          where: { sessionId: session.id },
+          order: { startedAt: 'ASC', id: 'ASC' },
+        });
+        if (segments.length === 0 && session.pricePerHour == null) {
+          const table = await manager.findOne(Table, { where: { id: session.tableId } });
+          fallbackPrice = table?.pricePerHour ?? 0;
+        }
+      }
+      const endMs = computePlanEndMs(session, segments, fallbackPrice);
+      if (endMs !== null) planEndsAt = new Date(Math.max(endMs, floorAt.getTime()));
+    }
+    const currentMs = session.planEndsAt ? new Date(session.planEndsAt).getTime() : null;
+    if (currentMs !== (planEndsAt ? planEndsAt.getTime() : null)) {
+      await manager.update(Session, session.id, { planEndsAt });
+      session.planEndsAt = planEndsAt;
+    }
+    // Oflayn navbatdan kech kelgan amal: yangi tugash payti ham o'tib ketgan bo'lishi mumkin
+    await this.settleTimeUp(manager, session, new Date());
   }
 
   /**

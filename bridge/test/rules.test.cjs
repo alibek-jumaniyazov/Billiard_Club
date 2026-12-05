@@ -66,3 +66,40 @@ test('qoidalar chegaraga keltiriladi', () => {
   assert.deepEqual(normalizeRules({ offOnPause: 'yes', offDelaySec: 99999, preOnMinutes: -5 }),
     { offOnPause: false, offDelaySec: 3600, preOnMinutes: 0 });
 });
+
+test('“30 daqiqaga” o‘yin: chiroq AYNAN tugash soniyasida o‘chadi va taymer shu paytga qo‘yiladi', () => {
+  const rules = { offOnPause: false, offDelaySec: 120 };
+  const planEndsAt = T + 30 * MIN;
+  const playing = { ...base, session: 'active', planEndsAt };
+  assert.equal(resolveDesired(playing, rules, planEndsAt - 1), true);
+  assert.equal(resolveDesired(playing, rules, planEndsAt), false);
+  assert.equal(nextChangeAt(playing, rules, T), planEndsAt);
+  // Tugagandan keyin taymer kerak emas (natija endi o'zgarmaydi)
+  assert.equal(nextChangeAt(playing, rules, planEndsAt), null);
+  // Cheklovsiz o'yin — avvalgidek
+  assert.equal(resolveDesired({ ...base, session: 'active', planEndsAt: null }, rules, planEndsAt), true);
+  // Qo'lda boshqaruv baribir ustun (kassir hisob-kitob paytida chiroqni yoqishi mumkin)
+  assert.equal(resolveDesired({ ...playing, override: { on: true, until: planEndsAt + MIN } }, rules, planEndsAt), true);
+});
+
+test('vaqti tugab to‘xtagan o‘yin: pauza qoidasi ("pauzada o‘chmasin") chiroqni yoqmaydi', () => {
+  const rules = { offOnPause: false };
+  assert.equal(resolveDesired({ ...base, session: 'paused', timeUpAt: T - MIN }, rules, T), false);
+  // Oddiy pauza — avvalgidek yoniq
+  assert.equal(resolveDesired({ ...base, session: 'paused', timeUpAt: null }, rules, T), true);
+  // Server modeli: vaqti tugagan o'yin "o'yin yo'q" bo'lib keladi — o'chiq
+  assert.equal(resolveDesired({ ...base, session: null, timeUpAt: T - MIN }, rules, T), false);
+});
+
+test('vaqti tugab to‘xtagan o‘yin: grace va bron oldidan yoqish ham chiroqni yoqmaydi (server bilan bir xil)', () => {
+  const rules = { offOnPause: false, offDelaySec: 600, preOnMinutes: 15 };
+  const stopped = { ...base, session: null, timeUpAt: T - MIN };
+  // Oldingi o'yin hozirgina tugagan (grace oynasi) — baribir o'chiq
+  assert.equal(resolveDesired({ ...stopped, lastEndAt: T - 30_000 }, rules, T), false);
+  // Shu stolga 10 daqiqadan keyin bron — to'lanmagan stolda chiroq yonmaydi
+  assert.equal(resolveDesired({ ...stopped, reservations: [T + 10 * MIN] }, rules, T), false);
+  // Taqqoslash: vaqti tugagan o'yin bo'lmasa bron oldidan yonadi
+  assert.equal(resolveDesired({ ...base, session: null, reservations: [T + 10 * MIN] }, rules, T), true);
+  // Qo'lda boshqaruv (kassir hisob-kitob paytida yoqdi) — ustun
+  assert.equal(resolveDesired({ ...stopped, override: { on: true, until: T + MIN } }, rules, T), true);
+});

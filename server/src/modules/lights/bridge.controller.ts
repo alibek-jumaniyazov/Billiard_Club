@@ -191,6 +191,8 @@ export class BridgeController {
         attempts: item.attempts ?? null,
         latencyMs: item.latencyMs ?? null,
         error: item.error ?? null,
+        // Rele yangi IP manzilda topildi (DHCP) — servis stol sozlamasini yangilaydi
+        host: item.host ?? null,
       })),
     );
     return { success: true, data: { accepted } };

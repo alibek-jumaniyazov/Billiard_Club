@@ -16,7 +16,7 @@
  */
 
 import type { BilliardTable, Session } from '../types';
-import type { SegmentLike } from '../utils/session';
+import { computePlanEndMs, type SegmentLike } from '../utils/session';
 import type { QueueEntry } from './queue';
 
 /** Navbatdagi amal turi — `meta.kind` da saqlanadi */
@@ -83,6 +83,73 @@ const refMatches = (ref: string | undefined, session: Session): boolean => {
   return String(session.id) === ref;
 };
 
+/** ISO vaqt -> ms (buzuq yoki yo'q bo'lsa null) */
+const parseMs = (value: string | null | undefined): number | null => {
+  if (!value) return null;
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? null : ms;
+};
+
+/**
+ * O'YIN CHEKLOVI ("30 daqiqaga", "50 000 so'mga") — serverdagi qoidaning nusxasi
+ * (server/src/modules/sessions/sessions.service.ts: isTimeUp, settleTimeUp,
+ * refreshPlanEnd). Internetsiz amallardan keyin ham kassa server navbatni qabul
+ * qilganda yozadigan holatni AYNAN ko'rsatsin: qachon to'xtagani, qancha hisoblangani.
+ */
+
+/** Cheklov tugagani uchun to'xtagan (to'lanmagan, hisob-kitob kutilmoqda) */
+const isTimeUp = (session: Session): boolean => session.status === 'paused' && !!session.expiredAt;
+
+/**
+ * Cheklov holatini AMAL paytiga moslaydi (amaldan OLDIN):
+ *  - to'xtagan o'yin, amal esa undan OLDIN bosilgan — to'xtash qaytariladi;
+ *  - faol o'yin cheklovi amal paytigacha tugagan — AYNAN tugash paytida to'xtaydi.
+ */
+const settleTimeUp = (session: Session, atMs: number): void => {
+  const expiredMs = isTimeUp(session) ? parseMs(session.expiredAt) : null;
+  if (expiredMs !== null && atMs < expiredMs) {
+    session.status = 'active';
+    session.pausedAt = null;
+    session.planEndsAt = session.expiredAt;
+    session.expiredAt = null;
+  }
+  const endMs = session.status === 'active' ? parseMs(session.planEndsAt) : null;
+  if (endMs !== null && endMs <= atMs) {
+    const stoppedAt = session.planEndsAt as string;
+    session.status = 'paused';
+    session.pausedAt = stoppedAt;
+    session.expiredAt = stoppedAt;
+    session.planEndsAt = null;
+  }
+};
+
+/** Sessiya segmentlari (server keshi) — summa limiti tugash paytini hisoblash uchun */
+export type SegmentsOf = (session: Session) => SegmentLike[] | null;
+
+/**
+ * Cheklov tugaydigan paytni qayta hisoblaydi — o'yin vaqti yoki cheklovi o'zgargan
+ * har amaldan keyin (boshlash, davom ettirish, uzaytirish, ko'chirish).
+ * `floorMs` — amal payti: hisoblangan payt undan oldin chiqsa o'yin AMAL PAYTIDA
+ * to'xtaydi (o'ynalgan vaqt hisobdan chiqmaydi). Pauzada va cheklovsiz — null.
+ */
+const refreshPlanEnd = (
+  session: Session,
+  floorMs: number,
+  segmentsOf: SegmentsOf | undefined,
+  fallbackPrice: number,
+): void => {
+  let planEndsAt: string | null = null;
+  if (session.status === 'active' && (session.plannedMinutes != null || session.limitAmount != null)) {
+    // Segmentlar faqat summa limitida kerak (oldingi stollar summasi, joriy narx)
+    const segments = session.limitAmount != null
+      ? withOfflineTransfers(session, segmentsOf?.(session) ?? null)
+      : null;
+    const endMs = computePlanEndMs(session, segments, fallbackPrice);
+    if (endMs !== null) planEndsAt = new Date(Math.max(endMs, floorMs)).toISOString();
+  }
+  session.planEndsAt = planEndsAt;
+};
+
 /** Bo'sh (yangi boshlangan) sessiyaning to'liq shakli */
 const makeSession = (
   table: BilliardTable,
@@ -120,6 +187,9 @@ const makeSession = (
   notes: meta.notes ?? null,
   createdAt: meta.startTime ?? nowIso,
   updatedAt: nowIso,
+  // Cheklov tugash payti boshlangandan keyin hisoblanadi (refreshPlanEnd)
+  planEndsAt: null,
+  expiredAt: null,
   // Bu belgi bo'yicha shu sessiyadagi barcha amallar navbat orqali
   // (`$local:` havolasi bilan) yuboriladi: serverda hali ID si yo'q
   offlineLocalId: entry.localId,
@@ -128,11 +198,15 @@ const makeSession = (
 /**
  * Navbatdagi amallarni stollar ro'yxati ustiga qoplaydi.
  * Kirish massivlari O'ZGARTIRILMAYDI (yangi nusxa qaytadi).
+ *
+ * @param segmentsOf sessiyaning server segmentlari (kesh) — summa limitli o'yinning
+ *                   oflayn amaldan keyingi tugash paytini aniq hisoblash uchun
  */
 export const applyQueueToTables = (
   tables: BilliardTable[],
   entries: QueueEntry[],
   now: number = Date.now(),
+  segmentsOf?: SegmentsOf,
 ): BilliardTable[] => {
   if (entries.length === 0) return tables;
 
@@ -158,6 +232,10 @@ export const applyQueueToTables = (
     return null;
   };
 
+  /** Sessiya turgan stol narxi — segment va muhrlangan narx bo'lmagandagi zaxira */
+  const tablePriceOf = (session: Session): number =>
+    tableById.get(session.tableId)?.pricePerHour ?? 0;
+
   for (const entry of ordered) {
     /**
      * FAQAT kutayotgan (pending) amallar qoplanadi.
@@ -178,31 +256,44 @@ export const applyQueueToTables = (
         // Stol allaqachon band bo'lsa qoplama qo'llanmaydi: server javobi
         // kelgan (yoki boshqa terminal boshlagan) — haqiqat ustun turadi
         if (!table || (table.sessions && table.sessions.length > 0)) break;
-        table.sessions = [makeSession(table, entry, meta, nowIso)];
+        const started = makeSession(table, entry, meta, nowIso);
+        // "30 daqiqaga" boshlangan o'yin — tugash payti (server start() bilan bir xil)
+        refreshPlanEnd(started, parseMs(started.startTime) ?? now, segmentsOf, table.pricePerHour);
+        table.sessions = [started];
         table.status = 'busy';
         break;
       }
 
       case 'session.pause': {
         const session = findSession(meta.sessionRef);
-        if (!session || session.status !== 'active') break;
+        if (!session) break;
+        const at = meta.at ?? nowIso;
+        settleTimeUp(session, parseMs(at) ?? now);
+        // Vaqti tugab to'xtagan o'yinga pauza ta'sir qilmaydi (server ham o'zgartirmaydi)
+        if (isTimeUp(session) || session.status !== 'active') break;
         session.status = 'paused';
-        session.pausedAt = meta.at ?? nowIso;
+        session.pausedAt = at;
+        // Pauzada tugash payti yo'q — davom ettirilganda qayta hisoblanadi
+        session.planEndsAt = null;
         break;
       }
 
       case 'session.resume': {
         const session = findSession(meta.sessionRef);
-        if (!session || session.status !== 'paused') break;
+        if (!session) break;
+        const requestedMs = parseMs(meta.at) ?? now;
+        settleTimeUp(session, requestedMs);
+        // Vaqti tugagan o'yin oddiy "davom ettirish" bilan qaytmaydi — uzaytirish kerak
+        if (isTimeUp(session) || session.status !== 'paused') break;
         // Pauza davomiyligi yig'indiga qo'shiladi — hisob formulasi
         // (utils/session.ts) undan keyin to'g'ri ishlaydi
-        const pausedAtMs = session.pausedAt ? Date.parse(session.pausedAt) : NaN;
-        const resumedAtMs = meta.at ? Date.parse(meta.at) : now;
-        if (!Number.isNaN(pausedAtMs)) {
-          session.totalPausedMs += Math.max(0, resumedAtMs - pausedAtMs);
-        }
+        const pausedAtMs = parseMs(session.pausedAt);
+        const resumedAtMs = pausedAtMs === null ? requestedMs : Math.max(requestedMs, pausedAtMs);
+        if (pausedAtMs !== null) session.totalPausedMs += resumedAtMs - pausedAtMs;
         session.status = 'active';
         session.pausedAt = null;
+        // Cheklovli o'yin: pauza qancha davom etgan bo'lsa, tugash payti shuncha suriladi
+        refreshPlanEnd(session, resumedAtMs, segmentsOf, tablePriceOf(session));
         break;
       }
 
@@ -241,6 +332,9 @@ export const applyQueueToTables = (
         if (!owner || !target || owner === target || owner.id !== meta.tableId) break;
         if (target.sessions && target.sessions.length > 0) break;
         const at = meta.at ?? nowIso;
+        // Vaqti tugab to'xtagan o'yin ko'chirilmaydi — server rad etadi (avval uzaytirish)
+        settleTimeUp(session, parseMs(at) ?? now);
+        if (isTimeUp(session)) break;
         // Pauzadagi o'yin faqat pauza ko'chirishdan KEYIN boshlangan bo'lsa
         // (server qoidasi bilan bir xil — sessions.service.ts: transfer)
         if (session.status === 'paused'
@@ -264,6 +358,8 @@ export const applyQueueToTables = (
         owner.status = 'free';
         target.sessions = [session];
         target.status = 'busy';
+        // Summa limiti: qolgan pul YANGI stol narxida vaqtga aylanadi
+        refreshPlanEnd(session, parseMs(at) ?? now, segmentsOf, target.pricePerHour);
         break;
       }
 
@@ -272,9 +368,23 @@ export const applyQueueToTables = (
         // tozalanadi, { plannedMinutes: null } — ikkalasi ham olib tashlanadi
         const session = findSession(meta.sessionRef);
         if (!session) break;
+        const atMs = parseMs(meta.at) ?? now;
+        settleTimeUp(session, atMs);
+        // VAQTI TUGAGAN o'yin uzaytirildi (yoki cheklov olib tashlandi): o'yin AMAL
+        // paytidan davom etadi, tugashdan beri o'tgan kutish hisoblanmaydi
+        const stoppedMs = isTimeUp(session) ? parseMs(session.pausedAt) : null;
+        if (stoppedMs !== null) {
+          const resumedMs = Math.max(atMs, stoppedMs);
+          session.totalPausedMs += resumedMs - stoppedMs;
+          session.status = 'active';
+          session.pausedAt = null;
+          session.expiredAt = null;
+        }
         const limit = meta.limitAmount ?? null;
         session.limitAmount = limit;
         session.plannedMinutes = limit !== null ? null : (meta.plannedMinutes ?? null);
+        // Yangi cheklovning AYNAN tugash payti (pauzadagi o'yinda — davom ettirilganda)
+        refreshPlanEnd(session, atMs, segmentsOf, tablePriceOf(session));
         break;
       }
 

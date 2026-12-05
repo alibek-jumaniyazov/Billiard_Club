@@ -95,6 +95,10 @@ export interface LightHubViewTable {
   pending: boolean;
   /** O'yin tugagan vaqt (grace uchun) */
   endedAt: string | null;
+  /** Faol o'yin cheklovi ("30 daqiqaga") tugaydigan payt — chiroq AYNAN shu paytda o'chadi */
+  planEndsAt?: string | null;
+  /** O'yin cheklov tugagani uchun to'xtagan payt (to'lanmagan) — chiroq o'chiq, grace yo'q */
+  timeUpAt?: string | null;
 }
 
 export interface LightHubView {

@@ -36,6 +36,7 @@ const { discover } = require('./discover');
 const { logicalState, executeDevice } = require('./control');
 const { normalizeRules, resolveDesired, nextChangeAt } = require('./rules');
 const drivers = require('./drivers');
+const { TuyaAddressBook } = require('./tuya-addresses');
 
 /** state.json formati: 2 — lokal model (o'yinlar, qo'lda boshqaruv, qoidalar) bilan */
 const STATE_FORMAT = 2;
@@ -57,6 +58,9 @@ const MAX_PARALLEL = 8;
 
 /** Server bir hisobotda 200 tagacha natija qabul qiladi */
 const MAX_REPORT_ITEMS = 200;
+
+/** Hisobotdagi yangi rele manzili: IPv4 + ixtiyoriy port (server DTO si bilan bir xil) */
+const REPORT_HOST_RE = /^\d{1,3}(\.\d{1,3}){3}(:\d{1,5})?$/;
 
 /**
  * Ma'lumot shuncha eskirgan bo'lsa relelarga TEGILMAYDI (24 soat — kassaning
@@ -177,6 +181,16 @@ class LightHub extends EventEmitter {
     this.sleepFn = typeof options.sleep === 'function' ? options.sleep : null;
     /** Qo'shimcha qidiruvchilar (USB portlar, mDNS, Tuya) — `discoverLocal` uchun */
     this.discoveryProviders = Array.isArray(options.discoveryProviders) ? options.discoveryProviders : [];
+    /**
+     * Tuya relelarining HOZIRGI IP manzillari (qurilma ID si bo'yicha) — Wi‑Fi/router qayta
+     * yoqilib DHCP boshqa IP bersa, rele shu orqali qayta topiladi (lib/tuya-addresses.js)
+     */
+    this.tuyaAddresses = options.tuyaAddresses || new TuyaAddressBook();
+    /**
+     * tableId -> { host, configured, deviceId }: rele ishlagan YANGI manzil (serverdagi
+     * sozlama hali eski `configured`) — hisobotda yuboriladi (`reportableHost`)
+     */
+    this.movedHosts = new Map();
 
     this.running = false;
     this.stopping = false;
@@ -345,9 +359,11 @@ class LightHub extends EventEmitter {
    *        (keshdan ko'rsatilgan bo'lsa — keshning asl vaqti, hozirgi vaqt EMAS)
    * @param {number|string} [view.serverNow] kassaning server soati bo'yicha "hozir"i
    * @param {Array} view.tables  [{ tableId, session: 'active'|'paused'|null,
-   *        since, pending, endedAt }] — `pending` — amal kassada navbatda, serverga
-   *        hali yetmagan; `since` — shu holat boshlangan vaqt; `endedAt` — o'yin
-   *        tugagan vaqt (grace uchun)
+   *        since, pending, endedAt, planEndsAt, timeUpAt }] — `pending` — amal kassada
+   *        navbatda, serverga hali yetmagan; `since` — shu holat boshlangan vaqt;
+   *        `endedAt` — o'yin tugagan vaqt (grace uchun); `planEndsAt` — faol o'yin
+   *        cheklovi ("30 daqiqaga") tugaydigan payt; `timeUpAt` — o'yin vaqti tugab
+   *        to'xtagan payt (session: null bilan; grace berilmaydi)
    */
   pushView(view) {
     if (!view || !Array.isArray(view.tables)) return;
@@ -364,6 +380,8 @@ class LightHub extends EventEmitter {
         since,
         pending,
         endedAt: toMs(raw.endedAt),
+        planEndsAt: toMs(raw.planEndsAt),
+        timeUpAt: toMs(raw.timeUpAt),
       });
     }
     // Bulut bilan aloqa yo'q bo'lsa server soatini kassadan olamiz
@@ -423,6 +441,9 @@ class LightHub extends EventEmitter {
 
     let session = cloud ? cloud.session : null;
     let lastEndAt = cloud ? cloud.lastEndAt : null;
+    // O'yin cheklovi ("30 daqiqaga"): faol o'yin tugaydigan payt / vaqti tugab to'xtagan payt
+    let planEndsAt = cloud && Number.isFinite(cloud.planEndsAt) ? cloud.planEndsAt : null;
+    let timeUpAt = cloud && Number.isFinite(cloud.timeUpAt) ? cloud.timeUpAt : null;
     let source = 'cloud';
     let sessionEventAt = null;
 
@@ -437,9 +458,13 @@ class LightHub extends EventEmitter {
         : (this.view.fetchedAt > cloudAt || !cloud);
       if (viewWins) {
         session = viewEntry.session;
+        planEndsAt = Number.isFinite(viewEntry.planEndsAt) ? viewEntry.planEndsAt : null;
+        timeUpAt = Number.isFinite(viewEntry.timeUpAt) ? viewEntry.timeUpAt : null;
         source = viewEntry.pending ? 'local' : 'view';
         if (viewEntry.pending) sessionEventAt = viewEntry.since;
-        if (session === null) {
+        // Vaqti tugab to'xtagan o'yin (yoki uning hisob-kitobi) — grace yo'q: chiroq
+        // o'yin to'xtagan zahoti o'chadi va hisob-kitobdan keyin qayta yonmaydi
+        if (session === null && timeUpAt === null) {
           const ended = viewEntry.endedAt ?? (viewEntry.pending ? viewEntry.since : null);
           if (ended !== null && (lastEndAt === null || ended > lastEndAt)) lastEndAt = ended;
         }
@@ -458,6 +483,12 @@ class LightHub extends EventEmitter {
     let override = cloudOverride || localOverride;
     // Serverdagidek: o'yin amali (boshlash/pauza/tugatish) qo'lda boshqaruvni bekor qiladi
     if (override && sessionEventAt !== null && sessionEventAt > override.setAt) override = null;
+    // O'yin vaqti tugashi ham o'yin amali: undan OLDIN qo'yilgan qo'lda boshqaruv bekor
+    // (server ham o'yinni to'xtatganda stol override'ini tozalaydi)
+    const stoppedAt = timeUpAt !== null
+      ? timeUpAt
+      : session === 'active' && planEndsAt !== null && planEndsAt <= now ? planEndsAt : null;
+    if (override && stoppedAt !== null && stoppedAt > override.setAt) override = null;
     if (override) source = override === localOverride ? 'override-local' : 'override';
 
     const input = {
@@ -465,6 +496,8 @@ class LightHub extends EventEmitter {
       session,
       lastEndAt,
       reservations: cloud ? cloud.reservations : [],
+      planEndsAt,
+      timeUpAt,
     };
     const desired = rulesKnown || viewEntry || override
       ? resolveDesired(input, this.rules || undefined, now)
@@ -633,7 +666,47 @@ class LightHub extends EventEmitter {
       sleep: (ms) => this.sleep(ms),
       mqtt: () => this.ensureMqtt(),
       mqttStateTtlMs: Math.max(this.forceSyncMs, (this.mqttOptions?.keepaliveSec || 30) * 2000),
+      subnet: this.subnet,
+      tuyaAddresses: this.tuyaAddresses,
+      onAddress: (info) => this.noteAddress(info),
     };
+  }
+
+  /**
+   * Tuya drayveri: rele QAYSI manzilda ishladi (har muvaffaqiyatli almashuvdan keyin).
+   * `moved` — sozlamadagi emas, YANGI manzilda (IP o'zgargan): manzil keyingi hisobotda
+   * serverga yuboriladi, server stol sozlamasini yangilaydi; shu paytgacha (va internetsiz
+   * ham) drayver yangi manzilni Tuya kitobidan oladi. Rele yana sozlamadagi manzilda
+   * ishlasa — eski yozuv bekor qilinadi.
+   */
+  noteAddress(info) {
+    const tableId = Number(info && info.tableId);
+    if (!Number.isInteger(tableId) || tableId <= 0) return;
+    const host = typeof info.host === 'string' ? info.host.trim() : '';
+    const configured = typeof info.configured === 'string' ? info.configured.trim() : '';
+    if (info.moved !== true || !host || !configured) {
+      this.movedHosts.delete(tableId);
+      return;
+    }
+    const deviceId = typeof info.deviceId === 'string' ? info.deviceId.trim() : '';
+    const known = this.movedHosts.get(tableId);
+    if (known && known.host === host && known.configured === configured && known.deviceId === deviceId) return;
+    this.movedHosts.set(tableId, { host, configured, deviceId });
+    this.log('info', `stol #${info.tableNumber ?? tableId}: rele yangi manzilda topildi (${configured} -> ${host}) — serverdagi sozlama yangilanadi`);
+  }
+
+  /**
+   * Hisobotga qo'shiladigan yangi rele manzili — yozuv JORIY sozlamaga (o'sha manzil va
+   * qurilma ID si) tegishli bo'lsagina. Admin sozlamani o'zgartirgan bo'lsa eski yozuv
+   * serverdagi yangi qiymatni bosib ketmaydi.
+   */
+  reportableHost(entry) {
+    const moved = entry ? this.movedHosts.get(entry.tableId) : undefined;
+    if (!moved) return null;
+    const configured = typeof entry.host === 'string' ? entry.host.trim() : '';
+    const deviceId = entry.config && typeof entry.config.deviceId === 'string' ? entry.config.deviceId.trim() : '';
+    if (moved.configured !== configured || moved.deviceId !== deviceId || moved.host === configured) return null;
+    return moved.host;
   }
 
   /** Bitta stol: yozish + (mumkin bo'lsa) holatni o'qib tasdiqlash */
@@ -667,12 +740,15 @@ class LightHub extends EventEmitter {
     this.log(result.ok ? 'debug' : 'error', `stol #${entry.tableNumber ?? entry.tableId}: ${result.ok
       ? (result.actual === null ? 'buyruq yuborildi, holat tasdiqlanmagan' : 'rele holati tasdiqlandi')
       : message}`);
+    // Rele yangi manzilda ishladi — server sozlamasini yangilashi uchun hisobotga qo'shiladi
+    const movedHost = result.ok ? this.reportableHost(entry) : null;
     return {
       ...result,
       tableId: entry.tableId,
       commandRevision: entry.commandRevision,
       latencyMs: this.nowFn() - startedAt,
       error: message,
+      ...(movedHost ? { host: movedHost } : {}),
     };
   }
 
@@ -946,6 +1022,9 @@ class LightHub extends EventEmitter {
         desired: desired === true,
         session: model ? toSession(model.session) : null,
         lastEndAt: model ? toMs(model.lastEndAt) : null,
+        // O'yin cheklovi ("30 daqiqaga") — markaz chiroqni internetsiz ham aynan vaqtida o'chiradi
+        planEndsAt: model ? toMs(model.planEndsAt) : null,
+        timeUpAt: model ? toMs(model.timeUpAt) : null,
         overrideOn,
         overrideUntil,
         overrideKey,
@@ -960,6 +1039,12 @@ class LightHub extends EventEmitter {
     this.devices = nextDevices;
     this.cloudModel = nextModel;
     this.cloudAt = at;
+    // Server yangi manzilni saqladi, admin sozlamani o'zgartirdi yoki rele o'chirildi —
+    // yozuv endi joriy sozlamaga tegishli emas, hisobotda yuborilmaydi
+    for (const tableId of Array.from(this.movedHosts.keys())) {
+      const device = nextDevices.get(tableId);
+      if (!device || this.reportableHost(device) === null) this.movedHosts.delete(tableId);
+    }
     const versionChanged = typeof data.version === 'string' && data.version !== this.cloudVersion;
     if (versionChanged) {
       this.log('info', `Yangi holat versiyasi: ${data.version}`);
@@ -982,6 +1067,9 @@ class LightHub extends EventEmitter {
       attempts: clampInt(item.attempts, 0, 10, 0),
       latencyMs: clampInt(item.latencyMs, 0, 60_000, 0),
       error: item.error,
+      // Rele IP manzili o'zgargan (DHCP) — server stol sozlamasini yangilaydi. Format
+      // server DTO si bilan bir xil: mos kelmagan qiymat BUTUN hisobotni rad ettirmasin
+      ...(typeof item.host === 'string' && REPORT_HOST_RE.test(item.host) ? { host: item.host } : {}),
     }));
     for (let offset = 0; offset < payload.length; offset += MAX_REPORT_ITEMS) {
       if (this.stopping) return;

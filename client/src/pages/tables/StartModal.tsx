@@ -285,7 +285,8 @@ const StartModal = ({ table, onClose, onStarted, onQueuedOffline, offsetMs }: St
         <Form.Item
           name="plan"
           label={t('tables.plannedTime')}
-          extra={plan === 'limit' ? undefined : t('tables.plannedHint')}
+          extra={plan === 'limit' ? undefined
+            : t(table?.lightControl === true ? 'tables.plannedHint' : 'tables.plannedHintNoLight')}
           initialValue={0}
           style={plan === 'limit' ? { marginBottom: 12 } : undefined}
         >
@@ -327,7 +328,9 @@ const StartModal = ({ table, onClose, onStarted, onQueuedOffline, offsetMs }: St
             </Form.Item>
             <LimitQuick amounts={quickAmounts} value={limitAmount} onPick={pickLimit} />
             <LimitPreview amount={limitAmount} pricePerHour={pricePerHour} currency={currency} offsetMs={offsetMs} />
-            <p className="table-limit-note">{t('tables.limitHint')}</p>
+            <p className="table-limit-note">
+              {t(table?.lightControl === true ? 'tables.limitHint' : 'tables.limitHintNoLight')}
+            </p>
           </div>
         )}
         <Form.Item name="customerPhone" label={t('tables.customerPhoneOptional')}>

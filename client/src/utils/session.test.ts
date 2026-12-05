@@ -1,18 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import {
   clockOffsetMs,
+  computePlanEndMs,
   round2,
   secondsAmount,
   segmentsMatchSession,
+  sessionChargeAmount,
   sessionDurationSeconds,
   sessionElapsedMs,
   sessionLimitLeftMs,
   sessionSegmentBilling,
   sessionTableAmount,
+  sessionTimeUpMs,
+  timingAt,
+  timingFromReceipt,
   type LimitTiming,
   type SegmentLike,
   type SessionTiming,
 } from './session';
+import type { SessionReceipt } from '../types';
 
 /**
  * SESSIYA HISOBI TESTLARI — bu fayl mijozdan olinadigan PULNI hisoblaydi
@@ -264,5 +270,135 @@ describe('clockOffsetMs', () => {
   it('serverNow bo‘lmasa siljish nol', () => {
     expect(clockOffsetMs(undefined)).toBe(0);
     expect(clockOffsetMs('buzuq-sana')).toBe(0);
+  });
+});
+
+/* ------------------------------------- O'yin cheklovi tugashi ("30 daqiqaga") */
+
+describe('o‘yin cheklovi tugashi — hisob AYNAN tugash paytida muzlaydi', () => {
+  const ended = timing({ startTime: '2026-08-04T09:00:00Z', planEndsAt: '2026-08-04T09:30:00.000Z' });
+
+  it('tugash payti o‘tgan faol o‘yin shu paytda to‘xtagan hisoblanadi (server receipt bilan bir xil)', () => {
+    const later = T('2026-08-04T10:10:00Z');
+    expect(timingAt(ended, later)).toMatchObject({ status: 'paused', pausedAt: '2026-08-04T09:30:00.000Z' });
+    expect(sessionElapsedMs(ended, later)).toBe(30 * 60_000);
+    expect(sessionTableAmount(ended, 60_000, later)).toBe(30_000);
+    // Tugashdan oldin — hisob odatdagidek yuradi, obyekt o'zgarmaydi
+    const before = T('2026-08-04T09:20:00Z');
+    expect(timingAt(ended, before)).toBe(ended);
+    expect(sessionTableAmount(ended, 60_000, before)).toBe(20_000);
+    // Aynan tugash millisekundida — muzlagan
+    expect(sessionTableAmount(ended, 60_000, T('2026-08-04T09:30:00Z'))).toBe(30_000);
+  });
+
+  it('segmentli hisob, yaxlitlangan summa va summa limiti ham muzlaydi', () => {
+    const segments: SegmentLike[] = [
+      { tableId: 1, pricePerHour: 60_000, startedAt: '2026-08-04T09:00:00Z', endedAt: '2026-08-04T09:10:00Z', pausedMs: 0 },
+      { tableId: 2, pricePerHour: 30_000, startedAt: '2026-08-04T09:10:00Z', endedAt: null, pausedMs: 0 },
+    ];
+    const later = T('2026-08-04T11:00:00Z');
+    // 10 daqiqa × 60 000 + 20 daqiqa × 30 000 = 10 000 + 10 000
+    expect(sessionTableAmount(ended, 60_000, later, segments)).toBe(20_000);
+    expect(sessionChargeAmount({ ...ended, roundingStep: 1000 }, 60_000, later, segments)).toBe(20_000);
+    const limited: LimitTiming = { ...ended, limitAmount: 20_000 };
+    expect(sessionLimitLeftMs(limited, 60_000, later, segments)).toBe(0);
+  });
+
+  it('sessionTimeUpMs: server to‘xtatgan o‘yin va holati hali yangilanmagan o‘yin', () => {
+    const now = T('2026-08-04T10:00:00Z');
+    expect(sessionTimeUpMs(ended, now)).toBe(T('2026-08-04T09:30:00Z'));
+    expect(sessionTimeUpMs(ended, T('2026-08-04T09:29:59.999Z'))).toBeNull();
+    const stopped = timing({ status: 'paused', pausedAt: '2026-08-04T09:30:00Z' });
+    expect(sessionTimeUpMs({ ...stopped, expiredAt: '2026-08-04T09:30:00Z' }, now)).toBe(T('2026-08-04T09:30:00Z'));
+    // Oddiy pauza va cheklovsiz o'yin — vaqt tugamagan
+    expect(sessionTimeUpMs(stopped, now)).toBeNull();
+    expect(sessionTimeUpMs(timing(), now)).toBeNull();
+  });
+
+  it('chek: oyna ochiq turganda cheklov tugasa summa o‘sha soniyada muzlaydi', () => {
+    const receipt = {
+      serverNow: '2026-08-04T09:29:00Z', sessionId: 1, status: 'active', live: true,
+      startTime: '2026-08-04T09:00:00Z', pausedAt: null, totalPausedMs: 0,
+      planEndsAt: '2026-08-04T09:30:00Z', timeUpAt: null, durationSeconds: 1740, durationMinutes: 29,
+      pricePerHour: 60_000, tableAmount: 29_000, barAmount: 0, segments: [],
+    } as unknown as SessionReceipt;
+    const live = timingFromReceipt(receipt);
+    expect(live.planEndsAt).toBe('2026-08-04T09:30:00Z');
+    expect(sessionTableAmount(live, 60_000, T('2026-08-04T09:45:00Z'))).toBe(30_000);
+  });
+
+  it('server to‘xtatgan o‘yin: kassa server soatini biroz ORQADA baholasa ham 30:00 / to‘liq summa (29:59 emas)', () => {
+    // Fon tekshiruvi 09:30:00.000 da to'xtatdi. Kassaning server soati bahosi
+    // (Date.now() + offsetMs) tarmoq kechikishi tufayli 1 soniya orqada
+    const stopped = timing({ status: 'paused', pausedAt: '2026-08-04T09:30:00.000Z', pricePerHour: 15_000 });
+    const lagging = T('2026-08-04T09:29:59.000Z');
+    expect(sessionElapsedMs(stopped, lagging)).toBe(30 * 60_000);
+    expect(sessionTableAmount(stopped, 15_000, lagging)).toBe(7_500);
+    const segments: SegmentLike[] = [
+      { tableId: 1, pricePerHour: 15_000, startedAt: '2026-08-04T09:00:00Z', endedAt: null, pausedMs: 0 },
+    ];
+    expect(sessionTableAmount(stopped, 15_000, lagging, segments)).toBe(7_500);
+    expect(sessionLimitLeftMs({ ...stopped, limitAmount: 10_000 }, 15_000, lagging, segments))
+      .toBe(sessionLimitLeftMs({ ...stopped, limitAmount: 10_000 }, 15_000, T('2026-08-04T12:00:00Z'), segments));
+    // Oddiy pauza ham — pauza boshlangan paytdagi qiymatda turadi
+    expect(sessionElapsedMs({ ...stopped, totalPausedMs: 5 * 60_000 }, lagging)).toBe(25 * 60_000);
+    // Keyingi vaqt hisobni o'zgartirmaydi; faol o'yin esa odatdagidek `now` bo'yicha
+    expect(sessionElapsedMs(stopped, T('2026-08-04T11:00:00Z'))).toBe(30 * 60_000);
+    expect(sessionElapsedMs(timing(), lagging)).toBe(30 * 60_000 - 1000);
+  });
+});
+
+/**
+ * LOCKSTEP: server/test/session-plan.test.ts bilan AYNAN bir xil holatlar va javoblar —
+ * kassadagi (oflayn) tugash payti server yozadigan paytdan farq qilmasin.
+ */
+describe('computePlanEndMs — server bilan lockstep', () => {
+  it('belgilangan vaqt: boshlanish + jami pauza + daqiqalar', () => {
+    expect(computePlanEndMs({
+      startTime: '2026-08-04T08:00:00.000Z', totalPausedMs: 10 * 60_000, pricePerHour: 60_000,
+      plannedMinutes: 30, limitAmount: null,
+    })).toBe(T('2026-08-04T08:40:00.000Z'));
+  });
+
+  it('summa limiti segmentlarsiz: pul narx bo‘yicha vaqtga aylanadi, millisekund pastga', () => {
+    const base = { startTime: '2026-08-04T08:00:00.000Z', totalPausedMs: 0, plannedMinutes: null };
+    expect(computePlanEndMs({ ...base, pricePerHour: 40_000, limitAmount: 50_000 })).toBe(T('2026-08-04T09:15:00.000Z'));
+    expect(computePlanEndMs({ ...base, pricePerHour: 35_000, limitAmount: 10_000 })).toBe(T('2026-08-04T08:17:08.571Z'));
+    expect(computePlanEndMs({ ...base, pricePerHour: null, limitAmount: 50_000 }, [], 40_000)).toBe(T('2026-08-04T09:15:00.000Z'));
+  });
+
+  it('summa limiti ko‘chirishdan keyin: oldingi stol summasi va qoldiq soniya hisobga olinadi', () => {
+    const segments: SegmentLike[] = [
+      { tableId: 1, pricePerHour: 60_000, startedAt: '2026-08-04T08:00:00.000Z', endedAt: '2026-08-04T08:20:00.500Z', pausedMs: 0 },
+      { tableId: 2, pricePerHour: 30_000, startedAt: '2026-08-04T08:20:00.500Z', endedAt: null, pausedMs: 0 },
+    ];
+    const session = {
+      startTime: '2026-08-04T08:00:00.000Z', totalPausedMs: 0, pricePerHour: 30_000,
+      plannedMinutes: null, limitAmount: 30_000,
+    };
+    const endMs = computePlanEndMs(session, segments);
+    expect(endMs).toBe(T('2026-08-04T08:40:00.000Z'));
+    // Aynan shu paytdagi chek limitga teng — bir so'm ham oshmaydi
+    expect(sessionTableAmount({ ...session, status: 'active' }, 30_000, endMs!, segments)).toBe(30_000);
+  });
+
+  it('summa limiti pauzalar bilan: yopiq va ochiq segment pauzalari alohida', () => {
+    const segments: SegmentLike[] = [
+      { tableId: 1, pricePerHour: 60_000, startedAt: '2026-08-04T08:00:00.000Z', endedAt: '2026-08-04T09:00:00.000Z', pausedMs: 10 * 60_000 },
+      { tableId: 2, pricePerHour: 30_000, startedAt: '2026-08-04T09:00:00.000Z', endedAt: null, pausedMs: 0 },
+    ];
+    expect(computePlanEndMs({
+      startTime: '2026-08-04T08:00:00.000Z', totalPausedMs: 15 * 60_000, pricePerHour: 30_000,
+      plannedMinutes: null, limitAmount: 60_000,
+    }, segments)).toBe(T('2026-08-04T09:25:00.000Z'));
+  });
+
+  it('cheklov yo‘q yoki bepul stol — tugash payti yo‘q', () => {
+    const base = { startTime: '2026-08-04T08:00:00.000Z', totalPausedMs: 0, pricePerHour: 0 };
+    expect(computePlanEndMs({ ...base, plannedMinutes: null, limitAmount: null })).toBeNull();
+    expect(computePlanEndMs({ ...base, plannedMinutes: null, limitAmount: 50_000 })).toBeNull();
+    expect(computePlanEndMs({ ...base, plannedMinutes: null, limitAmount: 50_000 }, [
+      { tableId: 1, pricePerHour: 0, startedAt: '2026-08-04T08:00:00.000Z', endedAt: null, pausedMs: 0 },
+    ])).toBeNull();
   });
 });

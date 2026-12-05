@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { applyQueueToTables, hasPendingOps, sessionRefOf, withOfflineTransfers } from './overlay';
 import type { QueueEntry } from './queue';
 import type { BilliardTable, Session } from '../types';
-import { sessionChargeAmount, sessionTableAmount } from '../utils/session';
+import { sessionChargeAmount, sessionTableAmount, type SegmentLike } from '../utils/session';
 
 /**
  * OFLAYN QOPLAMA TESTLARI.
@@ -354,6 +354,132 @@ describe('applyQueueToTables — o‘yin vaqti / summa limiti', () => {
       NOW,
     );
     expect(cleared[0].sessions?.[0]).toMatchObject({ limitAmount: null, plannedMinutes: null });
+  });
+});
+
+/**
+ * O'YIN CHEKLOVI TUGASHI ("30 daqiqaga") — internetsiz amallardan keyin ham kassa server
+ * navbatni qabul qilganda yozadigan holatni AYNAN ko'rsatadi (sessions.service.ts:
+ * settleTimeUp, refreshPlanEnd): qachon to'xtagani va qancha hisoblangani.
+ * serverSession: 08:00 da 60 000/soat stolda boshlangan; NOW = 10:00.
+ */
+describe('applyQueueToTables — o‘yin cheklovi tugashi (server qoidasi nusxasi)', () => {
+  const expired = (overrides: Partial<Session> = {}) => serverSession({
+    status: 'paused', plannedMinutes: 90, planEndsAt: null,
+    pausedAt: '2026-08-04T09:30:00.000Z', expiredAt: '2026-08-04T09:30:00.000Z', ...overrides,
+  });
+
+  it('oflayn boshlangan "30 daqiqaga" (yoki limitli) o‘yin tugash paytini oladi', () => {
+    const timed = applyQueueToTables([makeTable(1, 1)], [
+      makeEntry(1, 'session.start', { tableId: 1, startTime: '2026-08-04T09:50:00.000Z', pricePerHour: 60000, plannedMinutes: 30 }),
+    ], NOW);
+    expect(timed[0].sessions?.[0]).toMatchObject({ planEndsAt: '2026-08-04T10:20:00.000Z', expiredAt: null });
+    // 30 000 so'm 60 000/soat stolda — 30 daqiqa
+    const limited = applyQueueToTables([makeTable(1, 1)], [
+      makeEntry(1, 'session.start', { tableId: 1, startTime: '2026-08-04T09:50:00.000Z', pricePerHour: 60000, limitAmount: 30000 }),
+    ], NOW);
+    expect(limited[0].sessions?.[0]?.planEndsAt).toBe('2026-08-04T10:20:00.000Z');
+    // Cheklovsiz — tugash payti yo'q
+    const open = applyQueueToTables([makeTable(1, 1)], [
+      makeEntry(1, 'session.start', { tableId: 1, startTime: '2026-08-04T09:50:00.000Z', pricePerHour: 60000 }),
+    ], NOW);
+    expect(open[0].sessions?.[0]?.planEndsAt).toBeNull();
+  });
+
+  it('pauza tugash paytini olib tashlaydi, davom ettirish uni pauza qadar suradi', () => {
+    const session = serverSession({ plannedMinutes: 150, planEndsAt: '2026-08-04T10:30:00.000Z' });
+    const result = applyQueueToTables([makeTable(1, 1, [session])], [
+      makeEntry(1, 'session.pause', { sessionRef: '42', tableId: 1, at: '2026-08-04T09:40:00.000Z' }),
+    ], NOW);
+    expect(result[0].sessions?.[0]).toMatchObject({ status: 'paused', planEndsAt: null });
+    const resumed = applyQueueToTables([makeTable(1, 1, [session])], [
+      makeEntry(1, 'session.pause', { sessionRef: '42', tableId: 1, at: '2026-08-04T09:40:00.000Z' }),
+      makeEntry(2, 'session.resume', { sessionRef: '42', tableId: 1, at: '2026-08-04T09:50:00.000Z' }),
+    ], NOW);
+    expect(resumed[0].sessions?.[0]).toMatchObject({
+      status: 'active', totalPausedMs: 600_000, planEndsAt: '2026-08-04T10:40:00.000Z',
+    });
+  });
+
+  it('cheklov amaldan OLDIN tugagan — o‘yin AYNAN tugash paytida to‘xtaydi, pauza/davom ettirish uni qaytarmaydi', () => {
+    const session = serverSession({ plannedMinutes: 90, planEndsAt: '2026-08-04T09:30:00.000Z' });
+    const result = applyQueueToTables([makeTable(1, 1, [session])], [
+      makeEntry(1, 'session.pause', { sessionRef: '42', tableId: 1, at: '2026-08-04T09:40:00.000Z' }),
+      makeEntry(2, 'session.resume', { sessionRef: '42', tableId: 1, at: '2026-08-04T09:45:00.000Z' }),
+    ], NOW);
+    const stopped = result[0].sessions![0];
+    expect(stopped).toMatchObject({
+      status: 'paused', pausedAt: '2026-08-04T09:30:00.000Z', expiredAt: '2026-08-04T09:30:00.000Z',
+      planEndsAt: null, totalPausedMs: 0,
+    });
+    // Kartadagi summa tugash paytida muzlagan: 90 daqiqa × 60 000/soat
+    expect(sessionTableAmount(stopped, 60000, NOW)).toBe(90000);
+  });
+
+  it('server to‘xtatgan o‘yin, oflayn amal esa undan OLDIN bosilgan — to‘xtash qaytariladi', () => {
+    const result = applyQueueToTables([makeTable(1, 1, [expired()])], [
+      makeEntry(1, 'session.pause', { sessionRef: '42', tableId: 1, at: '2026-08-04T09:20:00.000Z' }),
+    ], NOW);
+    expect(result[0].sessions?.[0]).toMatchObject({
+      status: 'paused', pausedAt: '2026-08-04T09:20:00.000Z', expiredAt: null, planEndsAt: null,
+    });
+  });
+
+  it('vaqti tugagan o‘yin uzaytirilsa AMAL paytidan davom etadi — oradagi kutish hisoblanmaydi', () => {
+    const result = applyQueueToTables([makeTable(1, 1, [expired()])], [
+      makeEntry(1, 'session.plan', { sessionRef: '42', tableId: 1, at: '2026-08-04T09:45:00.000Z', plannedMinutes: 120, limitAmount: null }),
+    ], NOW);
+    const extended = result[0].sessions![0];
+    expect(extended).toMatchObject({
+      status: 'active', pausedAt: null, expiredAt: null, plannedMinutes: 120,
+      totalPausedMs: 15 * 60_000, planEndsAt: '2026-08-04T10:15:00.000Z',
+    });
+    // 90 daqiqa o'ynalgan + 09:45 dan 10:00 gacha 15 daqiqa = 105 daqiqa
+    expect(sessionTableAmount(extended, 60000, NOW)).toBe(105000);
+  });
+
+  it('vaqti tugagan o‘yinga oddiy "davom ettirish" ta’sir qilmaydi va u ko‘chirilmaydi', () => {
+    const resumed = applyQueueToTables([makeTable(1, 1, [expired()])], [
+      makeEntry(1, 'session.resume', { sessionRef: '42', tableId: 1, at: '2026-08-04T09:50:00.000Z' }),
+    ], NOW);
+    expect(resumed[0].sessions?.[0]).toMatchObject({ status: 'paused', expiredAt: '2026-08-04T09:30:00.000Z' });
+    const moved = applyQueueToTables([makeTable(1, 1, [expired()]), makeTable(2, 2)], [
+      makeEntry(1, 'session.transfer', { sessionRef: '42', tableId: 1, toTableId: 2, at: '2026-08-04T09:50:00.000Z' }),
+    ], NOW);
+    expect(moved[0].sessions?.[0]?.id).toBe(42);
+    expect(moved[1].sessions ?? []).toHaveLength(0);
+  });
+
+  it('summa limiti: ko‘chirilganda qolgan pul YANGI stol narxida vaqtga aylanadi', () => {
+    // 08:00–09:00 60 000/soat = 60 000 ishlatildi; 90 000 limitdan 30 000 qoldi = 30 000/soatlik stolda 1 soat
+    const session = serverSession({ limitAmount: 90000, planEndsAt: '2026-08-04T09:30:00.000Z' });
+    const cheap = { ...makeTable(2, 2), pricePerHour: 30000 } as BilliardTable;
+    const result = applyQueueToTables([makeTable(1, 1, [session]), cheap], [
+      makeEntry(1, 'session.transfer', { sessionRef: '42', tableId: 1, toTableId: 2, at: '2026-08-04T09:00:00.000Z' }),
+    ], NOW, () => null);
+    expect(result[1].sessions?.[0]).toMatchObject({ tableId: 2, planEndsAt: '2026-08-04T10:00:00.000Z' });
+  });
+
+  it('server segmentlari keshidan foydalanadi: oldingi ko‘chirish summasi limitdan ayiriladi', () => {
+    // Serverda allaqachon ko'chirilgan: 08:00–08:30 60 000/soat (30 000), keyin 30 000/soat.
+    // Oflayn limit 60 000 ga oshirildi: qolgan 30 000 = 1 soat -> 08:30 + 1 soat = 09:30
+    const session = serverSession({ limitAmount: 45000, pricePerHour: 30000, planEndsAt: '2026-08-04T09:00:00.000Z' });
+    const segments: SegmentLike[] = [
+      { tableId: 3, pricePerHour: 60000, startedAt: '2026-08-04T08:00:00.000Z', endedAt: '2026-08-04T08:30:00.000Z', pausedMs: 0 },
+      { tableId: 1, pricePerHour: 30000, startedAt: '2026-08-04T08:30:00.000Z', endedAt: null, pausedMs: 0 },
+    ];
+    const result = applyQueueToTables([makeTable(1, 1, [session])], [
+      makeEntry(1, 'session.plan', { sessionRef: '42', tableId: 1, at: '2026-08-04T08:50:00.000Z', limitAmount: 60000, plannedMinutes: null }),
+    ], NOW, (s) => (s.id === 42 ? segments : null));
+    expect(result[0].sessions?.[0]).toMatchObject({ status: 'active', limitAmount: 60000, planEndsAt: '2026-08-04T09:30:00.000Z' });
+  });
+
+  it('cheklov o‘ynalgan vaqtdan kichik qilib qo‘yilsa — o‘yin AMAL paytida to‘xtaydi (o‘tmishga qaytmaydi)', () => {
+    const session = serverSession({ plannedMinutes: 180, planEndsAt: '2026-08-04T11:00:00.000Z' });
+    const result = applyQueueToTables([makeTable(1, 1, [session])], [
+      makeEntry(1, 'session.plan', { sessionRef: '42', tableId: 1, at: '2026-08-04T09:40:00.000Z', plannedMinutes: 60, limitAmount: null }),
+    ], NOW);
+    expect(result[0].sessions?.[0]?.planEndsAt).toBe('2026-08-04T09:40:00.000Z');
   });
 });
 

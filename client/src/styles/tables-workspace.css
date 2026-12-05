@@ -184,6 +184,42 @@ button.tables-overview__metric:hover { background: var(--bg2); }
 .table-plan-badge.is-soon { color: var(--warning); background: rgba(217, 161, 61, .14); }
 .table-plan-badge.is-expired { color: #fff; background: var(--error); animation: table-plan-pulse 1.4s ease-in-out infinite; }
 @keyframes table-plan-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(217, 84, 77, .55); } 50% { box-shadow: 0 0 0 6px rgba(217, 84, 77, 0); } }
+/*
+ * O'YIN VAQTI TUGADI ("30 daqiqaga", "50 000 so'mga"): o'yin avtomatik to'xtagan, stol
+ * chirog'i o'chgan, taymer va summa muzlagan — stol TO'LANMAGAN. Karta qizil miltillaydi,
+ * "Hisob-kitob" tugmasi pulsatsiya qiladi, toki kassir hisob-kitob qilmaguncha yoki
+ * uzaytirmaguncha. Harakatni kamaytirish sozlamasida — miltillashsiz, qizil holat qoladi.
+ */
+.pool-card.is-time-up .pool-card__felt { filter: brightness(.62) saturate(.7); }
+.pool-card.is-time-up .pool-card__table { animation: table-time-up-glow 1.2s ease-in-out infinite; }
+@keyframes table-time-up-glow {
+  0%, 100% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -2px 0 rgba(0, 0, 0, .4), 0 0 0 2px rgba(236, 90, 79, .95), 0 0 22px 3px rgba(236, 90, 79, .55); }
+  50% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -2px 0 rgba(0, 0, 0, .4), 0 0 0 2px rgba(236, 90, 79, .22), 0 10px 26px rgba(0, 0, 0, .42); }
+}
+.is-time-up .pool-ball { color: #fff; background: radial-gradient(circle at 32% 28%, #ffd2cc 0%, #e2564b 36%, #8f2219 100%); }
+.is-time-up .pool-chip { color: #ffb3ab; }
+.is-time-up .pool-card__timer { color: #ffb3ab; }
+.pool-card__timeup { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 11px; border-radius: 8px; color: #fff;
+  background: rgba(150, 30, 22, .8); box-shadow: inset 0 0 0 1px rgba(255, 150, 140, .45);
+  animation: table-time-up-blink 1.2s ease-in-out infinite; }
+.pool-card__timeup > .anticon { flex-shrink: 0; font-size: 18px; }
+.pool-card__timeup > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.pool-card__timeup b { font-size: 13px; font-weight: 700; }
+.pool-card__timeup em { font-style: normal; font-size: 12px; color: rgba(255, 236, 232, .92); }
+@keyframes table-time-up-blink { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+.pool-card__primary.is-due.ant-btn, .table-row__primary.is-due.ant-btn { animation: table-due-pulse 1.2s ease-out infinite; }
+@keyframes table-due-pulse { 0% { box-shadow: 0 0 0 0 rgba(236, 90, 79, .75); } 100% { box-shadow: 0 0 0 10px rgba(236, 90, 79, 0); } }
+.table-extend-btn.ant-btn { color: var(--error); border-color: rgba(236, 90, 79, .55); }
+.table-row.is-time-up { border-left-color: var(--error); animation: table-row-time-up 1.2s ease-in-out infinite; }
+@keyframes table-row-time-up { 0%, 100% { background: var(--bg1); } 50% { background: rgba(236, 90, 79, .13); } }
+.table-plan-badge.is-time-up, .pool-card .table-plan-badge.is-time-up { color: #fff; background: var(--error); animation: table-time-up-blink 1.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .pool-card.is-time-up .pool-card__table { animation: none;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -2px 0 rgba(0, 0, 0, .4), 0 0 0 2px var(--error), 0 10px 26px rgba(0, 0, 0, .42); }
+  .pool-card__timeup, .table-plan-badge.is-time-up, .pool-card .table-plan-badge.is-time-up,
+  .pool-card__primary.is-due.ant-btn, .table-row__primary.is-due.ant-btn { animation: none; }
+  .table-row.is-time-up { animation: none; background: rgba(236, 90, 79, .08); }
+}
 .table-row__warning { grid-area: warn; display: flex; align-items: center; gap: 6px; margin: 6px 0 0; color: var(--warning); font-size: 11px; }
 .table-pos-modal .ant-modal-content { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); padding: 24px; }
 .table-pos-modal .ant-modal-header { padding-right: 32px; }

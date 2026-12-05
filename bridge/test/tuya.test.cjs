@@ -13,6 +13,7 @@ const tuyaDriver = require('../lib/drivers/tuya');
 const { LightHub } = require('../lib/hub');
 const drivers = require('../lib/drivers');
 const { discoverTuya, decodeBroadcast, toDevice, buildDevInfoRequest } = require('../lib/tuya-discover');
+const { TuyaAddressBook, SCAN_TIMEOUT_MS, MIN_RESCAN_MS } = require('../lib/tuya-addresses');
 const {
   fetchTuyaCloudDevices, signRequest, pickSwitchDp, entriesFromModel, entriesFromSpecs,
 } = require('../lib/tuya-cloud');
@@ -1327,4 +1328,305 @@ test('Tuya bulut: noto‘g‘ri secret, soat farqi, region va kirish tekshiruvi'
     fetchTuyaCloudDevices({ accessId: ACCESS_ID, accessSecret: ACCESS_SECRET, region: 'eu', userId: 'bad uid/..' }),
     /uid\) noto'g'ri/,
   );
+});
+
+/* ------------------------------------------------------------------ */
+/*  IP o'zgarishi: Wi-Fi/router qayta yoqildi, DHCP boshqa IP berdi    */
+/* ------------------------------------------------------------------ */
+
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+/** Hech kim tinglamaydigan manzil — router qayta yoqilgach eski IP bo'sh qoldi */
+async function closedAddress() {
+  const server = net.createServer();
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  await new Promise((resolve) => server.close(resolve));
+  return `127.0.0.1:${port}`;
+}
+
+/** Soxta tarmoq: `visible` dagi qurilmalar qidiruvda e'lon qiladi */
+function fakeLan(...mocks) {
+  const lan = { scans: 0, visible: mocks };
+  lan.discover = async ({ onDevice }) => {
+    lan.scans += 1;
+    for (const mock of lan.visible) onDevice({ id: mock.deviceId, host: mock.host, version: mock.version });
+    return [];
+  };
+  return lan;
+}
+
+const OTHER_KEY = 'Qw7!eR4@tY1#uI8$';
+
+test('manzillar kitobi: bitta umumiy qidiruv, kerakli e’lon bilan darhol javob, 15 s oraliq, xato qidiruv', async () => {
+  assert.equal(SCAN_TIMEOUT_MS, 6000);
+  assert.equal(MIN_RESCAN_MS, 15_000);
+  const clock = { t: 0 };
+  const scans = [];
+  const book = new TuyaAddressBook({
+    now: () => clock.t,
+    discover: (options) => new Promise((resolve, reject) => scans.push({ options, resolve, reject })),
+  });
+  const logs = [];
+  const log = (level, message) => logs.push(`${level}: ${message}`);
+
+  // Ikki stol birdan so'radi — tarmoq BITTA marta qidiriladi
+  const first = book.locate('dev-a', { log, subnet: '192.168.1' });
+  const second = book.locate('dev-b', { log });
+  await tick();
+  assert.equal(scans.length, 1);
+  assert.equal(scans[0].options.timeoutMs, SCAN_TIMEOUT_MS);
+  assert.equal(scans[0].options.subnet, '192.168.1');
+  // Qidiruvchining "topildi" qatorlari jurnalni to'ldirmaydi — faqat debug
+  scans[0].options.log('info', 'Tuya topildi: 192.168.1.23');
+  assert.deepEqual(logs, [
+    "debug: Tuya: relelar tarmoqda qidirilmoqda (IP manzil o'zgargan bo'lishi mumkin)",
+    'debug: Tuya topildi: 192.168.1.23',
+  ]);
+
+  // dev-a e'lon qildi — javob qidiruv tugashini kutmaydi
+  scans[0].options.onDevice({ id: 'dev-a', host: '192.168.1.23', version: '3.5' });
+  const found = { host: '192.168.1.23', version: '3.5', seenAt: 0 };
+  assert.deepEqual(await first, { entry: found, scanned: true });
+  assert.deepEqual(await book.locate('dev-a'), { entry: found, scanned: true }, 'qidiruv davomida — kutishsiz');
+  scans[0].resolve([]);
+  assert.deepEqual(await second, { entry: null, scanned: true }, 'dev-b bu qidiruvda ko‘rinmadi');
+
+  // 15 s ichida yangi qidiruv yo'q — oxirgi qidiruv natijasi qaytadi
+  clock.t = MIN_RESCAN_MS - 1;
+  assert.deepEqual(await book.locate('dev-b'), { entry: null, scanned: true });
+  assert.deepEqual(await book.locate('dev-a'), { entry: found, scanned: true });
+  await tick();
+  assert.equal(scans.length, 1);
+
+  // 15 s o'tdi — yangi qidiruv; u xato bilan tugasa "topilmadi" deyilmaydi (keshdagi yozuv)
+  clock.t = MIN_RESCAN_MS;
+  const again = book.locate('dev-a');
+  await tick();
+  assert.equal(scans.length, 2);
+  scans[1].reject(new Error('port band'));
+  assert.deepEqual(await again, { entry: found, scanned: false });
+  assert.deepEqual(await book.locate('dev-b'), { entry: null, scanned: false });
+  assert.equal(book.scans, 2);
+});
+
+test('IP o‘zgardi (eski manzil bo‘sh): rele ID bo‘yicha topiladi, buyruq yangi manzilga, keyingisi qidiruvsiz', async (t) => {
+  const mock = await startMock(t, '3.5');
+  const stale = await closedAddress();
+  const lan = fakeLan(mock);
+  const notes = [];
+  const ctx = makeCtx({
+    timeoutMs: 1500,
+    tuyaAddresses: new TuyaAddressBook({ discover: lan.discover }),
+    onAddress: (info) => notes.push(info),
+  });
+  const device = { ...tableFor(mock), host: stale };
+
+  await tuyaDriver.write(device, true, ctx);
+  assert.equal(mock.dps['1'], true);
+  assert.equal(lan.scans, 1);
+  assert.deepEqual(notes, [{
+    tableId: 3, tableNumber: 3, deviceId: mock.deviceId, configured: stale, host: mock.host, moved: true,
+  }]);
+  assert.ok(ctx.logs.includes(
+    `info: stol #3: Tuya rele manzili o'zgargan (${stale} -> ${mock.host}) — yangi manzil bilan urinilmoqda`,
+  ));
+
+  // Keyingi buyruqlar to'g'ridan-to'g'ri yangi manzilga — qayta qidiruv ham, xato urinish ham yo'q
+  assert.deepEqual(await tuyaDriver.read(device, ctx), [true]);
+  await tuyaDriver.write(device, false, ctx);
+  assert.equal(mock.dps['1'], false);
+  assert.equal(lan.scans, 1);
+  assert.equal(notes.length, 3);
+  assert.ok(notes.every((info) => info.moved && info.host === mock.host && info.configured === stale));
+
+  // Rele yana sozlamadagi manzilda (server yangi manzilni saqladi) — `moved: false`
+  await tuyaDriver.write({ ...device, host: mock.host }, true, ctx);
+  assert.deepEqual(notes.at(-1), {
+    tableId: 3, tableNumber: 3, deviceId: mock.deviceId, configured: mock.host, host: mock.host, moved: false,
+  });
+  assert.deepEqual(mock.violations, []);
+
+  // Kitob berilmasa (drayver alohida) — manzil tiklanmaydi, tarmoq qidirilmaydi
+  await assert.rejects(tuyaDriver.write(device, true, makeCtx({ timeoutMs: 1500 })), /Tuya: /);
+  assert.equal(lan.scans, 1);
+});
+
+test('IP lar almashdi: eski manzilda BOSHQA rele (kalit mos emas) — har stol o‘z relesini topadi (3.3, 3.4, 3.5)', async (t) => {
+  const cases = [['3.3', 'respond'], ['3.4', 'close'], ['3.5', 'respond']];
+  for (const [version, wrongKey] of cases) {
+    const label = `${version}/${wrongKey}`;
+    // eslint-disable-next-line no-await-in-loop
+    const a = await startMock(t, version, { wrongKey });
+    // eslint-disable-next-line no-await-in-loop
+    const b = await startMock(t, version, { wrongKey });
+    b.localKey = OTHER_KEY;
+    const lan = fakeLan(a, b);
+    const notes = [];
+    const ctx = makeCtx({
+      tuyaAddresses: new TuyaAddressBook({ discover: lan.discover }),
+      onAddress: (info) => notes.push(info),
+    });
+    // Router qayta yoqildi: 1-stol relesining IP si endi 2-stol relesida va aksincha
+    const table1 = { ...tableFor(a), tableId: 1, tableNumber: 1, host: b.host };
+    const table2 = { ...tableFor(b), tableId: 2, tableNumber: 2, host: a.host };
+    // eslint-disable-next-line no-await-in-loop
+    await tuyaDriver.write(table1, true, ctx);
+    // eslint-disable-next-line no-await-in-loop
+    await tuyaDriver.write(table2, true, ctx);
+
+    assert.deepEqual([a.dps['1'], b.dps['1']], [true, true], label);
+    // Begona relega buyruq O'TMADI — har rele faqat o'z stolining buyrug'ini oldi
+    assert.deepEqual([a.controls, b.controls], [[{ 1: true }], [{ 1: true }]], label);
+    assert.ok(b.wrongKeyHits >= 1, label);
+    // 2-stol relesining yangi manzili o'sha qidiruvda ma'lum bo'ldi — xato urinishsiz, qidiruvsiz
+    assert.equal(a.wrongKeyHits, 0, label);
+    assert.equal(lan.scans, 1, label);
+    assert.deepEqual(
+      notes.map((info) => [info.tableId, info.configured, info.host, info.moved]),
+      [[1, b.host, a.host, true], [2, a.host, b.host, true]],
+      label,
+    );
+    assert.deepEqual([...a.violations, ...b.violations], [], label);
+  }
+});
+
+test('rele tarmoqda topilmadi: qisqa aniq izoh, 15 s ichida qayta qidirilmaydi; rele qaytgach topiladi', async (t) => {
+  const mock = await startMock(t, '3.5');
+  const stale = await closedAddress();
+  const lan = fakeLan(); // rele hali Wi-Fi ga qaytmagan
+  const clock = { t: 1_000_000 };
+  const ctx = makeCtx({
+    timeoutMs: 1500,
+    tuyaAddresses: new TuyaAddressBook({ discover: lan.discover, now: () => clock.t }),
+  });
+  const device = { ...tableFor(mock), host: stale };
+  const notFound = new RegExp(`^Tuya: rele ${stale.replace(/\./g, '\\.')} da javob bermadi va tarmoqda topilmadi — `
+    + "Wi.Fi ga ulanmagan yoki o'chiq\\. Smart Life da onlaynligini tekshiring, kerak bo'lsa automatni o'chirib-yoqing$");
+  for (let i = 0; i < 2; i += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    await assert.rejects(tuyaDriver.write(device, true, ctx), (err) => {
+      assert.match(err.message, notFound, `urinish ${i + 1}`);
+      assert.ok(err.message.length <= 200, 'chiroq markazi xatoni 200 belgigacha qisqartiradi');
+      assert.ok(!err.message.includes(LOCAL_KEY));
+      return true;
+    });
+  }
+  assert.equal(lan.scans, 1, '15 s ichida tarmoq qayta qidirilmaydi');
+
+  // Rele Wi-Fi ga qaytdi, 15 s o'tdi — yangi qidiruv uni topadi
+  lan.visible = [mock];
+  clock.t += MIN_RESCAN_MS;
+  await tuyaDriver.write(device, true, ctx);
+  assert.equal(mock.dps['1'], true);
+  assert.equal(lan.scans, 2);
+
+  // Eski IP da BOSHQA rele (kalit mos emas), kerakli rele esa tarmoqda yo'q — asl xato saqlanadi
+  const other = await startMock(t, '3.5', { wrongKey: 'respond' });
+  other.localKey = OTHER_KEY;
+  const lonely = makeCtx({ tuyaAddresses: new TuyaAddressBook({ discover: fakeLan(other).discover }) });
+  await assert.rejects(tuyaDriver.write({ ...tableFor(mock), host: other.host }, true, lonely), (err) => {
+    assert.equal(err.message, "Tuya: local key noto'g'ri — qurilma kalitni tasdiqlamadi. "
+      + "Bu IP da boshqa rele bo'lishi mumkin — kerakli rele tarmoqda topilmadi");
+    return true;
+  });
+  assert.deepEqual(other.controls, []);
+});
+
+/** Soxta bulut server: agent hisobotlarini yig'adi */
+async function reportServer(t) {
+  const reports = [];
+  const server = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (chunk) => chunks.push(chunk));
+    req.on('end', () => {
+      if (req.method === 'POST' && req.url === '/api/bridge/report') {
+        reports.push(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ success: true, data: { accepted: 1 } }));
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  return { url: `http://127.0.0.1:${server.address().port}`, reports };
+}
+
+test('chiroq markazi: yangi IP hisobotda serverga; saqlangach yuborilmaydi; boshqa rele qo‘yilsa eski yozuv tashlanadi', async (t) => {
+  const mock = await startMock(t, '3.5');
+  const stale = await closedAddress();
+  const lan = fakeLan(mock);
+  const { url, reports } = await reportServer(t);
+  const hub = new LightHub({
+    serverUrl: url,
+    token: 'test-token',
+    sleep: async () => {},
+    tuyaAddresses: new TuyaAddressBook({ discover: lan.discover }),
+  });
+  hub.startCloudLoop = () => {}; // holat to'g'ridan-to'g'ri applyCloudData bilan beriladi
+  hub.start();
+  t.after(() => hub.stop());
+  hub.cloud.online = true;
+  const state = (device, revision) => ({
+    version: `v-${revision}`,
+    serverNow: new Date().toISOString(),
+    forceSyncMs: 3_600_000,
+    verify: false,
+    devices: [{ ...device, desired: true, commandRevision: revision.repeat(64) }],
+  });
+  const lastItem = () => reports.at(-1).results[0];
+
+  // Router qayta yoqildi: serverdagi IP eskirgan — rele topiladi, yangi IP hisobotda
+  hub.applyCloudData(state({ ...tableFor(mock), host: stale }, 'a'));
+  await hub.reconcile();
+  assert.equal(mock.dps['1'], true);
+  assert.equal(lan.scans, 1);
+  assert.deepEqual(
+    [lastItem().tableId, lastItem().ok, lastItem().commandRevision, lastItem().host],
+    [3, true, 'a'.repeat(64), mock.host],
+  );
+  assert.equal(hub.movedHosts.size, 1);
+
+  // Server yangi IP ni saqladi — yozuv tozalanadi, keyingi hisobotda `host` yo'q
+  hub.applyCloudData(state({ ...tableFor(mock), host: mock.host }, 'b'));
+  assert.equal(hub.movedHosts.size, 0);
+  await hub.reconcile();
+  assert.equal(reports.length, 2);
+  assert.equal(lastItem().ok, true);
+  assert.equal('host' in lastItem(), false);
+
+  // Admin noto'g'ri IP yozdi — rele ishlagan manzil (kitobdan) darhol qaytariladi
+  const typo = await closedAddress();
+  hub.applyCloudData(state({ ...tableFor(mock), host: typo }, 'c'));
+  await hub.reconcile();
+  assert.equal(lastItem().host, mock.host);
+  assert.equal(lan.scans, 1);
+
+  // Server saqlamay turib stolga BOSHQA rele qo'yildi — eski yozuv yangi relening hisobotiga tushmaydi
+  const replacement = await startMock(t, '3.5');
+  hub.applyCloudData(state(tableFor(replacement), 'd'));
+  assert.equal(hub.movedHosts.size, 0);
+  await hub.reconcile();
+  assert.equal(replacement.dps['1'], true);
+  assert.equal(lastItem().ok, true);
+  assert.equal('host' in lastItem(), false);
+
+  // Hisobot formati server DTO si bilan bir xil: IPv4[:port] dan boshqa qiymat yuborilmaydi
+  await hub.sendReport([{ tableId: 3, ok: true, on: true, actual: null, attempts: 1, latencyMs: 5, error: null, host: 'relay.local' }]);
+  assert.equal('host' in lastItem(), false);
+  assert.deepEqual([...mock.violations, ...replacement.violations], []);
+
+  // Yozuv faqat AYNAN o'sha sozlamaga (manzil + qurilma ID) tegishli bo'lsa yuboriladi
+  hub.movedHosts.set(7, { host: '192.168.1.23', configured: '192.168.1.10', deviceId: 'bfold' });
+  const entry = (host, deviceId) => ({ tableId: 7, host, config: { deviceId } });
+  assert.equal(hub.reportableHost(entry('192.168.1.10', 'bfold')), '192.168.1.23');
+  assert.equal(hub.reportableHost(entry('192.168.1.10', 'bfnew')), null, 'boshqa rele');
+  assert.equal(hub.reportableHost(entry('192.168.1.11', 'bfold')), null, 'admin manzilni o‘zgartirgan');
+  assert.equal(hub.reportableHost(entry('192.168.1.23', 'bfold')), null, 'server saqlagan');
+  // Rele yana sozlamadagi manzilda ishladi — yozuv bekor
+  hub.noteAddress({ tableId: 7, deviceId: 'bfold', configured: '192.168.1.10', host: '192.168.1.10', moved: false });
+  assert.equal(hub.movedHosts.has(7), false);
 });

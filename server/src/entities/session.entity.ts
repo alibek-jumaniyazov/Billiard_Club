@@ -51,6 +51,11 @@ import { SessionPayment } from './session-payment.entity';
 @Index('IDX_sessions_table_endTime_finished', ['tableId', 'endTime'], {
   where: `status IN ('completed', 'cancelled')`,
 })
+// Vaqti tugagan o'yinlarni to'xtatuvchi fon tekshiruvi (har 2 soniyada) faqat
+// cheklovli FAOL o'yinlarni ko'radi (1784250100000-SessionTimeUp)
+@Index('IDX_sessions_planEndsAt_active', ['planEndsAt'], {
+  where: `"status" = 'active' AND "planEndsAt" IS NOT NULL`,
+})
 // Ro'yxat sahifasi: WHERE clubId ... ORDER BY createdAt DESC (1784248200000)
 @Index('IDX_sessions_club_createdAt', ['clubId', 'createdAt'])
 // Hisobot/dashboard: WHERE clubId AND status='completed' AND endTime oynasi (1784248200000)
@@ -125,19 +130,18 @@ export class Session {
 
   /**
    * Belgilangan o'yin vaqti (daqiqa) — "1 soatga" kabi buyurtmalar uchun.
-   * Hisob baribir soniyalik (haqiqiy vaqt bo'yicha); bu faqat kassirga
-   * "vaqt tugadi" ogohlantirishi uchun. null — cheklanmagan o'yin.
+   * Vaqt tugagan ONDA o'yin avtomatik to'xtaydi (planEndsAt / expiredAt izohiga
+   * qarang): hisob shu paytgacha, chiroq o'chadi. null — cheklanmagan o'yin.
    */
   @Column({ type: 'int', nullable: true })
   plannedMinutes: number | null;
 
   /**
    * Summa limiti ("50 000 so'mga o'ynayman") — stol summasi shu qiymatga
-   * yetganda kassirga "limit tugadi" ogohlantirishi chiqadi. plannedMinutes
-   * kabi faqat ogohlantirish: hisob baribir haqiqiy vaqt bo'yicha.
+   * yetgan ONDA o'yin avtomatik to'xtaydi (plannedMinutes kabi).
    *
-   * Qolgan vaqt klientda JORIY narxdan hisoblanadi, shuning uchun transferdan
-   * keyin yangi stol narxi bo'yicha o'zi qayta hisoblanadi (pul limiti o'zgarmaydi).
+   * Qolgan vaqt JORIY narxdan hisoblanadi, shuning uchun transferdan keyin
+   * yangi stol narxi bo'yicha qayta hisoblanadi (pul limiti o'zgarmaydi).
    * plannedMinutes bilan birga qo'yilmaydi (DB cheklovi). null — limit yo'q.
    */
   @Column({
@@ -148,6 +152,27 @@ export class Session {
     transformer: new NumericTransformer(),
   })
   limitAmount: number | null;
+
+  /**
+   * O'yin cheklovi (vaqt yoki summa limiti) AYNAN tugaydigan payt — faqat FAOL
+   * o'yinda. Har amalda (boshlash, davom ettirish, uzaytirish, ko'chirish) qayta
+   * hisoblanadi (sessions/session-plan.ts: computePlanEndMs); pauzada va
+   * cheklovsiz o'yinda null. Fon tekshiruvi va chiroq qoidasi shu ustunga tayanadi.
+   *
+   * null cheklov bilan: bu ustun qo'shilishidan OLDIN boshlangan o'yin — avvalgidek
+   * faqat ogohlantirish (davom ettirilsa yoki cheklov o'zgartirilsa yangi qoida).
+   */
+  @Column({ type: 'timestamptz', nullable: true })
+  planEndsAt: Date | null;
+
+  /**
+   * Cheklov tugagani uchun o'yin AVTOMATIK to'xtagan payt. O'yin shu paytdan
+   * pauzada (pausedAt = expiredAt): hisob muzlagan, chiroq o'chgan, stol
+   * hisob-kitobni kutadi. Uzaytirilsa tozalanadi; yakunlangan o'yinda tarix uchun
+   * qoladi (chiroqning "o'yindan keyin yonib turish" vaqti bunday o'yinga berilmaydi).
+   */
+  @Column({ type: 'timestamptz', nullable: true })
+  expiredAt: Date | null;
 
   @Column({ type: 'bigint', default: 0, transformer: new BigIntTransformer() })
   totalPausedMs: number;

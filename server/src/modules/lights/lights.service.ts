@@ -57,11 +57,20 @@ export interface LightDeviceState extends LightTarget {
 
 /** Stolning chiroq qoidasiga kiradigan xom qiymatlari (bridge/lib/rules.js bilan bir xil) */
 export interface LightDeviceModel {
+  /** Vaqti tugagan (to'xtagan, to'lanmagan) o'yin — null: stolda o'ynalmayapti */
   session: 'active' | 'paused' | null;
   lastEndAt: string | null;
   overrideOn: boolean | null;
   overrideUntil: string | null;
   reservations: string[];
+  /**
+   * FAOL o'yin cheklovi ("30 daqiqaga") tugaydigan payt — markaz chiroqni internetsiz
+   * ham AYNAN shu soniyada o'chiradi. Eski markazlar bu maydonni bilmaydi: ular uchun
+   * tugagan o'yin `session: null` bo'lib keladi (server hisobi bilan bir xil natija).
+   */
+  planEndsAt?: string | null;
+  /** O'yin cheklovi tugagani uchun to'xtagan payt (session: null bilan) */
+  timeUpAt?: string | null;
 }
 
 /** Agent (yoki server) hisobotining bitta qatori */
@@ -78,6 +87,12 @@ export interface LightReportItem {
   latencyMs?: number | null;
   error?: string | null;
   commandRevision?: string;
+  /**
+   * Rele IP manzili O'ZGARGAN (Wi‑Fi/router qayta yoqilib DHCP boshqa IP bergan): agent
+   * releni qurilma ID si bo'yicha shu YANGI manzilda topdi (faqat Tuya) — stol sozlamasi
+   * yangilanadi (`applyReport`).
+   */
+  host?: string | null;
 }
 
 /**
@@ -389,6 +404,14 @@ interface DesiredRow {
   overrideActive: boolean;
   overrideUntil?: Date | null;
   sessionStatus: string | null;
+  /** O'yin cheklovi tugagan (to'lanmagan, hisob-kitob kutilmoqda) — chiroq o'chiq */
+  timeUp?: boolean;
+  /** Faol o'yin cheklovi 5 soniya ichida tugaydi (uzun-polling qadami uchun) */
+  planSoon?: boolean;
+  /** Faol o'yin cheklovi tugaydigan payt */
+  planEndsAt?: Date | null;
+  /** O'yin cheklov tugagani uchun to'xtagan payt */
+  expiredAt?: Date | null;
   offOnPause: boolean;
   graceActive: boolean;
   preOnActive: boolean;
@@ -437,7 +460,10 @@ const normalizeText = (value: string | null | undefined): string | null => {
  *   1. tables."lightOverrideUntil" > now()  -> "lightOverrideOn" hammasidan ustun
  *   2. status='active' sessiya             -> yoniq
  *   3. status='paused' sessiya             -> settings."lightOffOnPause" hal qiladi
+ *      (2-3) o'yin cheklovi tugagan sessiya ("30 daqiqaga" — vaqti tugab to'xtagan,
+ *      to'lanmagan) -> o'chiq, AYNAN planEndsAt soniyasidan
  *   4. grace: oxirgi yakunlangan sessiya   -> "lightOffDelaySec" soniya yoniq qoladi
+ *      (vaqti tugab to'xtagan o'yindan keyin grace yo'q — chiroq qayta yonmaydi)
  *   5. bron oldidan                        -> "lightPreOnMinutes" daqiqa oldin yonadi
  *   6. aks holda                           -> o'chiq
  * Shu sababli sessiya tranzaksiyalariga (boshlash/pauza/transfer/yakunlash)
@@ -556,8 +582,20 @@ export class LightsService {
               (t."lightOverrideUntil" IS NOT NULL
                  AND t."lightOverrideUntil" > now()) AS "overrideActive",
               s.status                               AS "sessionStatus",
+              -- O'yin cheklovi ("30 daqiqaga") tugagan: to'xtagan, to'lanmagan — chiroq
+              -- o'chiq. Fon tekshiruvi holatni yozguncha ham AYNAN tugash soniyasidan
+              ((s.status = 'active' AND s."planEndsAt" IS NOT NULL AND s."planEndsAt" <= now())
+                 OR (s.status = 'paused' AND s."expiredAt" IS NOT NULL))
+                                                     AS "timeUp",
+              (s.status = 'active' AND s."planEndsAt" IS NOT NULL
+                 AND s."planEndsAt" <= now() + interval '5 seconds')
+                                                     AS "planSoon",
+              s."planEndsAt"                         AS "planEndsAt",
+              s."expiredAt"                          AS "expiredAt",
               COALESCE(st."lightOffOnPause", false)  AS "offOnPause",
-              (fin."endTime" IS NOT NULL AND COALESCE(st."lightOffDelaySec", 0) > 0
+              -- Vaqti tugab to'xtagan o'yin yakunlangach chiroq qayta YONMAYDI (grace yo'q)
+              (fin."endTime" IS NOT NULL AND fin."expiredAt" IS NULL
+                 AND COALESCE(st."lightOffDelaySec", 0) > 0
                  AND fin."endTime" > now() - make_interval(secs => COALESCE(st."lightOffDelaySec", 0)))
                                                      AS "graceActive",
               (res.id IS NOT NULL AND COALESCE(st."lightPreOnMinutes", 0) > 0)
@@ -566,19 +604,20 @@ export class LightsService {
               COALESCE(st."lightPreOnMinutes", 0)    AS "preOnMinutes",
               -- Chiroq markazi internetsiz ham grace va bron oldidan yoqishni
               -- o'zi hisoblashi uchun XOM qiymatlar (bridge/lib/rules.js)
-              fin."endTime"                          AS "lastEndAt",
+              CASE WHEN fin."expiredAt" IS NULL THEN fin."endTime" END
+                                                     AS "lastEndAt",
               upcoming.starts                        AS "reservationStarts"
        FROM tables t
        LEFT JOIN settings st ON st."clubId" = t."clubId"
        LEFT JOIN LATERAL (
-         SELECT se.status
+         SELECT se.status, se."planEndsAt", se."expiredAt"
          FROM sessions se
          WHERE se."tableId" = t.id AND se.status IN ('active', 'paused')
          ORDER BY (se.status = 'active') DESC, se."startTime" DESC
          LIMIT 1
        ) s ON true
        LEFT JOIN LATERAL (
-         SELECT se."endTime"
+         SELECT se."endTime", se."expiredAt"
          FROM sessions se
          WHERE se."tableId" = t.id
            -- Grace o'chiq bo'lsa (standart: 0) bu qidiruv umuman kerak emas:
@@ -661,7 +700,11 @@ export class LightsService {
       const date = value instanceof Date ? value : new Date(value);
       return Number.isNaN(date.getTime()) ? null : date.toISOString();
     };
-    const session = row.sessionStatus === 'active' || row.sessionStatus === 'paused' ? row.sessionStatus : null;
+    // Vaqti tugagan o'yin markaz uchun "o'yin yo'q": eski markaz ham chiroqni o'chiradi
+    const timeUp = row.timeUp === true;
+    const session = !timeUp && (row.sessionStatus === 'active' || row.sessionStatus === 'paused')
+      ? row.sessionStatus
+      : null;
     return {
       session,
       lastEndAt: iso(row.lastEndAt),
@@ -670,6 +713,8 @@ export class LightsService {
       reservations: (Array.isArray(row.reservationStarts) ? row.reservationStarts : [])
         .map((value) => iso(value))
         .filter((value): value is string => value !== null),
+      planEndsAt: session === 'active' ? iso(row.planEndsAt) : null,
+      timeUpAt: timeUp ? iso(row.expiredAt ?? row.planEndsAt) : null,
     };
   }
 
@@ -716,7 +761,9 @@ export class LightsService {
       // Override MUDDATI tugashi ham vaqtga bog'liq o'tish: u tugagach DB da hech
       // narsa o'zgarmaydi va `pokeClub` chaqirilmaydi, shuning uchun bunday klubda
       // qadam qisqartirilmasa chiroq avtomatik holatga kech qaytardi
-      timeSensitive: rows.some((row) => row.graceActive || row.preOnActive || row.overrideActive),
+      timeSensitive: rows.some(
+        (row) => row.graceActive || row.preOnActive || row.overrideActive || row.planSoon === true,
+      ),
     };
   }
 
@@ -903,8 +950,20 @@ export class LightsService {
               t."lightSyncedAt"                      AS "syncedAt",
               t."lightError"                         AS "error",
               s.status                               AS "sessionStatus",
+              -- O'yin cheklovi ("30 daqiqaga") tugagan: to'xtagan, to'lanmagan — chiroq
+              -- o'chiq. Fon tekshiruvi holatni yozguncha ham AYNAN tugash soniyasidan
+              ((s.status = 'active' AND s."planEndsAt" IS NOT NULL AND s."planEndsAt" <= now())
+                 OR (s.status = 'paused' AND s."expiredAt" IS NOT NULL))
+                                                     AS "timeUp",
+              (s.status = 'active' AND s."planEndsAt" IS NOT NULL
+                 AND s."planEndsAt" <= now() + interval '5 seconds')
+                                                     AS "planSoon",
+              s."planEndsAt"                         AS "planEndsAt",
+              s."expiredAt"                          AS "expiredAt",
               COALESCE(st."lightOffOnPause", false)  AS "offOnPause",
-              (fin."endTime" IS NOT NULL AND COALESCE(st."lightOffDelaySec", 0) > 0
+              -- Vaqti tugab to'xtagan o'yin yakunlangach chiroq qayta YONMAYDI (grace yo'q)
+              (fin."endTime" IS NOT NULL AND fin."expiredAt" IS NULL
+                 AND COALESCE(st."lightOffDelaySec", 0) > 0
                  AND fin."endTime" > now() - make_interval(secs => COALESCE(st."lightOffDelaySec", 0)))
                                                      AS "graceActive",
               (res.id IS NOT NULL AND COALESCE(st."lightPreOnMinutes", 0) > 0)
@@ -914,14 +973,14 @@ export class LightsService {
        FROM tables t
        LEFT JOIN settings st ON st."clubId" = t."clubId"
        LEFT JOIN LATERAL (
-         SELECT se.status
+         SELECT se.status, se."planEndsAt", se."expiredAt"
          FROM sessions se
          WHERE se."tableId" = t.id AND se.status IN ('active', 'paused')
          ORDER BY (se.status = 'active') DESC, se."startTime" DESC
          LIMIT 1
        ) s ON true
        LEFT JOIN LATERAL (
-         SELECT se."endTime"
+         SELECT se."endTime", se."expiredAt"
          FROM sessions se
          WHERE se."tableId" = t.id
            -- Grace o'chiq bo'lsa sessiyalar jadvaliga umuman kirilmaydi
@@ -1777,17 +1836,25 @@ export class LightsService {
    * qiymatga yoziladi; u agent qo'llagan holatdan farq qilsa hodisa 'drift'
    * sifatida jurnalga tushadi. Har bir hisobot uchun ortiqcha yozuv YOZILMAYDI —
    * jurnalga faqat holat o'zgargan yoki xato paydo bo'lgan qatorlar tushadi.
+   *
+   * `host` — Tuya relesi YANGI IP manzilda topildi (router qayta yoqilib DHCP boshqa IP
+   * bergan): natijalar yozilgach stol sozlamasi shu manzilga yangilanadi (`healTuyaHost`).
    */
   async applyReport(clubId: number, results: LightReportItem[]): Promise<number> {
     const current = await this.bridgeState(clubId);
     if (current.settings.mode !== LightMode.BRIDGE) return 0;
     const devices = new Map(current.devices.map((device) => [device.tableId, device]));
+    const moved: Array<{ tableId: number; from: string; to: string }> = [];
     let accepted = 0;
     for (const item of results) {
       const tableId = Number(item.tableId);
       const device = devices.get(tableId);
       if (!device) continue; // Includes cross-club, disabled and removed devices.
       if (item.commandRevision && item.commandRevision !== device.commandRevision) continue;
+      // Rele yangi manzilda javob berdi — natija quyida rad etilsa ham (masalan, kerakli
+      // holat shu orada o'zgargan) manzil to'g'ri: sozlama baribir yangilanadi
+      const movedTo = this.movedTuyaHost(device, item);
+      if (movedTo) moved.push({ tableId, from: device.host, to: movedTo });
       // Old agents cannot echo revisions, but a result for the opposite desired
       // state is still obsolete. Never promote delivery into readback evidence.
       if (item.on != null && item.on !== device.desired) continue;
@@ -1806,7 +1873,66 @@ export class LightsService {
       );
       if (saved) accepted += 1;
     }
+    // Manzil natijalardan KEYIN yangilanadi: `recordResult` tekshiradigan `updatedAt`
+    // versiyasi shu yangilanishdan oldin o'qilgan
+    let healed = 0;
+    for (const move of moved) {
+      if (await this.healTuyaHost(clubId, move.tableId, move.from, move.to)) healed += 1;
+    }
+    // Yangi manzil holat versiyasiga kiradi — agentlar uni uzun-pollingda darhol oladi
+    if (healed > 0) this.pokeClub(clubId);
     return accepted;
+  }
+
+  /**
+   * Agent hisobotidagi YANGI rele manzili qabul qilinadimi (qabul qilinsa — manzil).
+   * Shartlar:
+   *   - drayver Tuya: rele qurilma ID si bo'yicha topiladi, manzilda BOSHQA rele bo'lsa
+   *     kalit mos kelmaydi — ya'ni topilgan manzil aynan shu stolning relesi;
+   *   - buyruq bajarilgan (`ok`) va hisobot JORIY sozlamaga tegishli (`commandRevision`
+   *     mos — revision manzilni ham o'z ichiga oladi, ya'ni agent aynan serverdagi
+   *     hozirgi manzil bilan ishlagan; admin shu orada manzilni o'zgartirgan bo'lsa
+   *     eski hisobot uni bosib ketmaydi);
+   *   - lokal tarmoq IPv4 manzili (xususiy oraliq, ixtiyoriy port).
+   */
+  private movedTuyaHost(device: LightDeviceState, item: LightReportItem): string | null {
+    if (!item.ok || !item.commandRevision || item.commandRevision !== device.commandRevision) return null;
+    if (device.driver !== LightDriver.TUYA || !device.host) return null;
+    const host = typeof item.host === 'string' ? item.host.trim() : '';
+    if (!host || host.length > 60 || host === device.host) return null;
+    if (!isValidHost(host) || !isPrivateHost(host)) return null;
+    return host;
+  }
+
+  /**
+   * Tuya relesining yangi IP manzilini stol sozlamasiga yozadi. Faqat sozlama hali
+   * AYNAN eski manzilda va drayver Tuya bo'lsa (shu orada admin o'zgartirmagan).
+   * Kalit, kanal va holat o'zgarmaydi — rele o'sha, faqat manzili boshqa. Audit
+   * jurnaliga yoziladi. HECH QACHON throw qilmaydi.
+   * @returns sozlama yangilandimi
+   */
+  private async healTuyaHost(clubId: number, tableId: number, from: string, to: string): Promise<boolean> {
+    try {
+      const updated = await this.tableRepo.update(
+        { id: tableId, clubId, lightDriver: LightDriver.TUYA, lightHost: from },
+        { lightHost: to },
+      );
+      if (!updated.affected) return false;
+    } catch (err) {
+      this.logger.warn(`Rele manzilini yangilab bo'lmadi (table=${tableId}): ${(err as Error).message}`);
+      return false;
+    }
+    this.logger.log(`Tuya rele manzili yangilandi (club=${clubId}, table=${tableId}): ${from} -> ${to}`);
+    this.auditService?.log({
+      action: 'lights.host_auto_update',
+      clubId,
+      userId: null,
+      actorRole: null,
+      entity: 'table',
+      entityId: tableId,
+      meta: { from, to },
+    });
+    return true;
   }
 
   // ---------------------------------------------------------------------------
@@ -1912,18 +2038,20 @@ export class LightsService {
   /**
    * Kerakli holat qoidasi (ustuvorlik yuqoridan pastga):
    * override -> active -> paused -> grace -> bron oldidan -> o'chiq.
+   * O'yin cheklovi tugagan (to'xtagan, to'lanmagan) o'yin — chiroq o'chiq.
    */
   private resolveDesired(row: {
     overrideActive: boolean;
     overrideOn: boolean | null;
     sessionStatus: string | null;
+    timeUp?: boolean;
     offOnPause: boolean;
     graceActive: boolean;
     preOnActive: boolean;
   }): boolean {
     if (row.overrideActive && row.overrideOn !== null) return row.overrideOn;
-    if (row.sessionStatus === 'active') return true;
-    if (row.sessionStatus === 'paused') return !row.offOnPause;
+    if (row.sessionStatus === 'active') return row.timeUp !== true;
+    if (row.sessionStatus === 'paused') return !row.offOnPause && row.timeUp !== true;
     if (row.graceActive) return true;
     if (row.preOnActive) return true;
     return false;

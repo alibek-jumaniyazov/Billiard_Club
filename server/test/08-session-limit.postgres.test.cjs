@@ -13,8 +13,9 @@ const { PaymentMethod, UserRole } = require('../src/entities/enums');
 
 /**
  * SUMMA LIMITI ("50 000 so'mga o'ynayman") — o'yinni boshlash, o'zgartirish,
- * ko'chirish va yakunlash oqimlarida. Limit faqat ogohlantirish chegarasi:
- * pul hisobi (soniyalik) shu testlarda ham o'zgarmasligi tekshiriladi.
+ * ko'chirish va yakunlash oqimlarida. Limitga yetganda o'yin AVTOMATIK to'xtaydi:
+ * stol summasi aynan limitda muzlaydi (soniyalik hisob o'zgarmaydi, faqat to'xtash
+ * paytidan keyingi vaqt hisoblanmaydi) — batafsil: 21-session-time-up testlari.
  */
 
 let database;
@@ -183,24 +184,34 @@ test('limit JORIY stol narxi bo‘yicha tekshiriladi (ko‘chirilgandan keyin �
   assert.equal(ok.limitAmount, 10000);
 });
 
-test('limit pul hisobiga ta’sir qilmaydi: limitdan oshgan o‘yin haqiqiy vaqt bo‘yicha hisoblanadi', { timeout: 15000 }, async () => {
+test('limitga yetgan o‘yin AVTOMATIK to‘xtaydi: hisob aynan limitda, keyingi vaqt hisoblanmaydi', { timeout: 15000 }, async () => {
   const { club, table, user, service } = await fixture();
   const startedAt = Date.now() - 3 * HOUR;
   const started = await service.start(club.id, user, {
     tableId: table.id, limitAmount: 50000, offlineAt: iso(startedAt),
   });
-  // 2 soat o'ynaldi: limit 50 000, hisob esa 2 × 40 000 = 80 000
+  // 50 000 so'm 40 000/soat stolda = 1 soat 15 daqiqa: oflayn navbatdan kech kelgan
+  // boshlashda o'yin darhol o'sha paytda to'xtagan holatga o'tadi
+  const stopAt = startedAt + 75 * 60 * 1000;
+  const stopped = await stored(started.id);
+  assert.equal(stopped.status, 'paused');
+  assert.equal(new Date(stopped.expiredAt).getTime(), stopAt);
+  assert.equal(new Date(stopped.pausedAt).getTime(), stopAt);
+  assert.equal(stopped.planEndsAt, null);
+
+  // Kassa 2 soatdan keyin hisob-kitob qildi: hisob 50 000 (75 daqiqa), 80 000 emas
   const result = await service.end(club.id, user, started.id, {
     offlineAt: iso(startedAt + 2 * HOUR),
     expectedBarAmount: 0,
-    payments: [{ method: PaymentMethod.CASH, amount: 2 * PRICE }],
+    payments: [{ method: PaymentMethod.CASH, amount: 50000 }],
   });
-  assert.equal(result.durationSeconds, 7200);
-  assert.equal(result.tableAmount, 2 * PRICE);
+  assert.equal(result.durationSeconds, 75 * 60);
+  assert.equal(result.tableAmount, 50000);
   assert.equal(result.offlineMismatch, null);
   const row = await stored(started.id);
   assert.equal(row.status, 'completed');
   assert.equal(row.limitAmount, 50000, 'limit tarixda saqlanib qoladi');
+  assert.equal(new Date(row.expiredAt).getTime(), stopAt, 'avtomatik to‘xtagan payt tarixda qoladi');
 
   // Yakunlangan o'yinga limit qo'yib bo'lmaydi
   await assert.rejects(

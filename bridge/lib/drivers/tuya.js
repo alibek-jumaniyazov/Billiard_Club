@@ -16,10 +16,40 @@
  * Yozish: stolning BARCHA DP lari BITTA CONTROL xabarida ({"1":true,"2":true}).
  * O'qish: holat so'rovi (DP_QUERY / DP_QUERY_NEW) — har kanal uchun boolean yoki null.
  * Navbat kaliti: `tuya:<ip>:<deviceId>` — bitta qurilma bir vaqtda bitta TCP mijozni oladi.
+ *
+ * IP O'ZGARSA (Wi‑Fi/router qayta yoqildi, DHCP boshqa IP berdi yoki IP lar relelar orasida
+ * almashdi): saqlangan manzilda rele javob bermasa yoki u yerda BOSHQA rele (kalit mos
+ * kelmaydi) bo'lsa, rele QURILMA ID si bo'yicha tarmoqdan topiladi (lib/tuya-addresses.js)
+ * va buyruq yangi manzil bilan qayta yuboriladi. Ishlagan manzil `ctx.onAddress` orqali
+ * chiroq markaziga beriladi — markaz yangi manzilni serverga yozadi (stol sozlamasi yangilanadi).
  */
 
 const { splitHostPort } = require('../common');
 const tuya = require('../tuya-protocol');
+
+/**
+ * Manzil bilan bog'liq bo'lishi mumkin bo'lgan xatolar: qurilmaga yetib bo'lmadi (ulanish,
+ * timeout) yoki manzilda BOSHQA qurilma — kalit tasdiqlanmadi, javob ochilmadi, ulanish uzildi.
+ * Sozlama xatosi, rad etilgan buyruq va to'xtatish — manzilga bog'liq emas.
+ */
+const ADDRESS_REASONS = new Set(['connect', 'timeout', 'key', 'decrypt', 'closed']);
+
+const NOT_FOUND_HINT = "Wi‑Fi ga ulanmagan yoki o'chiq. Smart Life da onlaynligini tekshiring, "
+  + "kerak bo'lsa automatni o'chirib-yoqing";
+
+/**
+ * Rele saqlangan manzilda ishlamadi va tarmoq qidiruvida ham topilmadi — xato matni
+ * (chiroq markazi xatoni 200 belgigacha qisqartiradi: ikkala shakl ham shunga sig'adi).
+ *   - manzilga umuman ulanib bo'lmadi: rele o'chiq yoki Wi‑Fi ga qaytmagan;
+ *   - manzilda BOSHQA qurilma javob berdi (kalit mos emas): asl xato saqlanadi — kalit
+ *     haqiqatan noto'g'ri bo'lishi ham mumkin.
+ */
+function notFoundMessage(err, address) {
+  if (err.tuyaPhase === 'connect') {
+    return `Tuya: rele ${address} da javob bermadi va tarmoqda topilmadi — ${NOT_FOUND_HINT}`;
+  }
+  return `${err.message}. Bu IP da boshqa rele bo'lishi mumkin — kerakli rele tarmoqda topilmadi`;
+}
 
 /** Kanal raqamining yuqori chegarasi (DP = kanal + 1 ≤ 255 bo'lishi kerak) */
 const MAX_CHANNEL = 255;
@@ -100,13 +130,99 @@ function shortValue(value) {
   return text.length > 24 ? `${text.slice(0, 24)}…` : text;
 }
 
-function logDebug(ctx, message) {
+function logAt(ctx, level, message) {
   if (ctx && typeof ctx.log === 'function') {
     try {
-      ctx.log('debug', message);
+      ctx.log(level, message);
     } catch {
       /* e'tiborsiz */
     }
+  }
+}
+
+function logDebug(ctx, message) {
+  logAt(ctx, 'debug', message);
+}
+
+/**
+ * Chaqiruvchining manzillar kitobi (lib/tuya-addresses.js). Chiroq markazi uni doim beradi;
+ * kitob berilmasa (drayver alohida ishlatilsa) manzil tiklanmaydi — yashirin tarmoq qidiruvi yo'q.
+ */
+function addressBook(ctx) {
+  const book = ctx && ctx.tuyaAddresses;
+  return book && typeof book.locate === 'function' && typeof book.get === 'function'
+    && typeof book.remember === 'function' ? book : null;
+}
+
+/**
+ * Topilgan IP ga sozlamadagi portni qo'shadi: sozlamada port ANIQ yozilgan bo'lsa
+ * ("192.168.1.5:6668") o'sha port saqlanadi, aks holda faqat IP (standart port).
+ * Topilgan manzilda port allaqachon bo'lsa — o'zgarishsiz.
+ */
+function withConfiguredPort(found, configured) {
+  if (/:\d+$/.test(found)) return found;
+  const match = /:(\d+)$/.exec(String(configured || '').trim());
+  return match ? `${found}:${match[1]}` : found;
+}
+
+function sameAddress(a, b) {
+  const left = splitHostPort(a, tuya.DEFAULT_PORT);
+  const right = splitHostPort(b, tuya.DEFAULT_PORT);
+  return String(left.host).toLowerCase() === String(right.host).toLowerCase() && left.port === right.port;
+}
+
+/**
+ * Almashuvni bajaradi: avval ma'lum ishlagan (yoki sozlamadagi) manzil; manzilga bog'liq xato
+ * bo'lsa — qurilma ID si bo'yicha topilgan yangi manzil bilan BIR marta qayta urinadi.
+ */
+async function withAddress(device, ctx, op) {
+  const book = addressBook(ctx);
+  const configured = typeof device.host === 'string' ? device.host.trim() : '';
+  if (!book) return op(configured);
+  const deviceId = typeof device.config?.deviceId === 'string' ? device.config.deviceId.trim() : '';
+  const known = deviceId ? book.get(deviceId) : null;
+  const first = known && configured && !sameAddress(withConfiguredPort(known.host, configured), configured)
+    ? withConfiguredPort(known.host, configured)
+    : configured;
+
+  const succeed = (host, value) => {
+    // Aynan ishlagan manzil (port bilan, agar bo'lsa) — keyingi buyruq to'g'ridan-to'g'ri shu yerga
+    if (deviceId) book.remember(deviceId, host);
+    // Har muvaffaqiyatli almashuvdan keyin: rele QAYSI manzilda ishladi. `moved: false` ham
+    // muhim — rele yana sozlamadagi manzilda bo'lsa, eski "yangi manzil" yozuvi bekor bo'ladi
+    if (configured && ctx && typeof ctx.onAddress === 'function') {
+      try {
+        ctx.onAddress({
+          tableId: device.tableId,
+          tableNumber: device.tableNumber,
+          deviceId,
+          configured,
+          host,
+          moved: !sameAddress(host, configured),
+        });
+      } catch {
+        /* xabar xatosi buyruq natijasini buzmasin */
+      }
+    }
+    return value;
+  };
+
+  try {
+    return succeed(first, await op(first));
+  } catch (err) {
+    const reason = err && err.tuyaReason;
+    if (!deviceId || !configured || !ADDRESS_REASONS.has(reason) || (ctx && ctx.signal && ctx.signal.aborted)) throw err;
+    const { entry, scanned } = await book.locate(deviceId, {
+      log: ctx && ctx.log, signal: ctx && ctx.signal, subnet: ctx && ctx.subnet,
+    });
+    if (!entry) {
+      if (scanned && err instanceof Error) err.message = notFoundMessage(err, first);
+      throw err;
+    }
+    const next = withConfiguredPort(entry.host, configured);
+    if (sameAddress(next, first)) throw err; // Manzil o'sha — muammo boshqa joyda
+    logAt(ctx, 'info', `${tableLabel(device)}: Tuya rele manzili o'zgargan (${first} -> ${next}) — yangi manzil bilan urinilmoqda`);
+    return succeed(next, await op(next));
   }
 }
 
@@ -117,7 +233,6 @@ module.exports = {
   lockKey,
 
   async write(device, physical, ctx = {}) {
-    const options = buildOptions(device, ctx);
     const dps = {};
     for (const dp of tuyaDps(device)) dps[String(dp)] = physical === true;
     const key = lockKey(device);
@@ -125,7 +240,7 @@ module.exports = {
     const single = multi && singleDpDevices.has(key);
     logDebug(ctx, `${tableLabel(device)}: tuya <- ${JSON.stringify(dps)}${single ? ' (DP lar alohida)' : ''}`);
     try {
-      await tuya.setDps(options, dps, { singleDp: single });
+      await withAddress(device, ctx, (host) => tuya.setDps(buildOptions({ ...device, host }, ctx), dps, { singleDp: single }));
     } catch (err) {
       // Ko'p DP li xabar javobsiz qolsa / rad etilsa — keyingi urinishda DP lar alohida yuboriladi
       if (multi && !single && err && err.tuyaPhase === 'command'
@@ -138,9 +253,8 @@ module.exports = {
   },
 
   async read(device, ctx = {}) {
-    const options = buildOptions(device, ctx);
     const dpList = tuyaDps(device);
-    const reported = await tuya.queryDps(options, dpList);
+    const reported = await withAddress(device, ctx, (host) => tuya.queryDps(buildOptions({ ...device, host }, ctx), dpList));
     const values = dpList.map((dp) => tuya.dpBoolean(reported[String(dp)]));
     if (values.some((value) => value === null)) {
       const known = Object.keys(reported).slice(0, 20).join(',') || '—';
@@ -165,4 +279,5 @@ module.exports = {
   tuyaDps,
   buildOptions,
   singleDpDevices,
+  withConfiguredPort,
 };

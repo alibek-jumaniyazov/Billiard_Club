@@ -244,3 +244,50 @@ test('qidiruv natijasi serverga: USB/COM plata va Tuya ID yuboriladi, uzun matn 
   // Noma'lum drayver va harf-raqam bo'lmagan ID yuborilmaydi (server butun natijani rad etardi)
   assert.deepEqual(discoveredForServer({ host: '10.0.0.8', driver: 'shelly_gen9', id: 'a b', channels: 99 }), { host: '10.0.0.8' });
 });
+
+test('“30 daqiqaga” o‘yin: internetsiz ham chiroq AYNAN tugash soniyasida o‘chadi', async (t) => {
+  const { hub, clock } = setup(t);
+  const planEndsAt = T + 30 * MIN;
+  hub.applyCloudData(cloud(T, [device(1, { model: { session: 'active', planEndsAt: new Date(planEndsAt).toISOString() } })]));
+  assert.deepEqual(await settle(hub), { 1: true });
+  // Markaz uyg'onish taymerini aynan tugash paytiga qo'yadi
+  assert.equal(hub.computeDesired(1, T).input.planEndsAt, planEndsAt);
+
+  // Internet yo'q — bulutdan yangi surat kelmaydi, markaz o'zi o'chiradi
+  hub.cloud.online = false;
+  clock.t = planEndsAt - 1;
+  assert.deepEqual(await settle(hub), { 1: true });
+  clock.t = planEndsAt;
+  assert.deepEqual(await settle(hub), { 1: false });
+});
+
+test('vaqti tugagan o‘yin: undan oldin yoqilgan qo‘lda boshqaruv bekor, hisob-kitobdan keyin grace yo‘q', async (t) => {
+  const { hub, clock } = setup(t);
+  const rules = { offOnPause: false, offDelaySec: 300, preOnMinutes: 0 };
+  const planEndsAt = T + 10 * MIN;
+  hub.applyCloudData(cloud(T, [device(1, { model: { session: 'active', planEndsAt: new Date(planEndsAt).toISOString() } })], rules));
+  // Kassir o'yin davomida chiroqni qo'lda yoqib qo'ygan (masalan nosozlikdan keyin)
+  hub.setOverride({ tableIds: [1], on: true, minutes: 60 });
+  assert.deepEqual(await settle(hub), { 1: true });
+
+  clock.t = planEndsAt + 1000;
+  hub.cloud.online = false;
+  assert.deepEqual(await settle(hub), { 1: false }, "vaqt tugashi qo'lda boshqaruvdan keyin — chiroq o'chadi");
+
+  // Kassa internetsiz hisob-kitob qildi (navbatda): stol bo'sh, grace (5 daqiqa) BERILMAYDI
+  clock.t = planEndsAt + 2 * MIN;
+  hub.pushView({ fetchedAt: T, tables: [
+    { tableId: 1, session: null, since: planEndsAt + 2 * MIN, pending: true, timeUpAt: planEndsAt },
+  ] });
+  assert.deepEqual(await settle(hub), { 1: false });
+
+  // Vaqt tugagandan KEYIN qo'lda yoqish esa ishlaydi (kassir hisob-kitob paytida yoritadi)
+  hub.setOverride({ tableIds: [1], on: true, minutes: 5 });
+  assert.deepEqual(await settle(hub), { 1: true });
+});
+
+test('server modeli: vaqti tugagan o‘yin “o‘yin yo‘q” bo‘lib keladi — eski qoida ham o‘chiradi', async (t) => {
+  const { hub } = setup(t);
+  hub.applyCloudData(cloud(T, [device(1, { model: { session: null, timeUpAt: new Date(T - MIN).toISOString() } })]));
+  assert.deepEqual(await settle(hub), { 1: false });
+});

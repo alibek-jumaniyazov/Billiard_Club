@@ -59,6 +59,7 @@
 import type { BilliardTable, Session, SessionPlanPayload } from '../types';
 import type { BarSalePayload } from '../utils/barSale';
 import { formatNumber } from '../utils/format';
+import { sessionTimeUpMs } from '../utils/session';
 import { sessionRefOf } from './overlay';
 import { enqueue, newId } from './queue';
 import { fullScope } from './cache';
@@ -247,10 +248,12 @@ export const queueOrder = async (
 
 /**
  * O'yin vaqti / summa limitini oflayn o'zgartirish ("+30 daqiqa", "yana 20
- * mingga", cheklovni olib tashlash). Pulga ta'sir qilmaydi — faqat
- * ogohlantirish chegarasi. Qiymat kassir ekranidagi narx bo'yicha tekshirilgan;
- * server oflayn qiymatni narx sababli qayta rad etmaydi (sessions.service.ts:
- * updatePlan), shuning uchun u shu o'yinning keyingi pulli amallarini to'smaydi.
+ * mingga", cheklovni olib tashlash). Cheklov tugaganda o'yin avtomatik to'xtaydi,
+ * shuning uchun amal VAQTI bilan yoziladi (`offlineAt`): vaqti tugab to'xtagan
+ * o'yin aynan shu paytdan davom etadi, oradagi kutish hisoblanmaydi. Qiymat
+ * kassir ekranidagi narx bo'yicha tekshirilgan; server oflayn qiymatni narx
+ * sababli qayta rad etmaydi (sessions.service.ts: updatePlan), shuning uchun u
+ * shu o'yinning keyingi pulli amallarini to'smaydi.
  */
 export const queuePlanChange = async (
   table: BilliardTable,
@@ -405,6 +408,9 @@ export const queueEndSession = async (
   if (body.isDebt && body.customerId) {
     deps.push(dep.customer(body.customerId), dep.debt(body.customerId));
   }
+  // O'yin cheklovi tugab to'xtagan bo'lsa — chiroq markazi hisob-kitobdan keyin
+  // chiroqni "o'yin tugadi" kechikishi bilan qayta yoqmasin (offline/light-hub.ts)
+  const timeUpMs = sessionTimeUpMs(session, endedAtMs);
   return enqueue({
     scope: requireScope(),
     idempotencyKey,
@@ -422,6 +428,7 @@ export const queueEndSession = async (
       tableId: table.id,
       at,
       amount: total,
+      ...(timeUpMs !== null ? { timeUpAt: new Date(timeUpMs).toISOString() } : {}),
       ...(body.isDebt ? { debt: debtAmount, customerId: body.customerId } : {}),
       deps,
     },

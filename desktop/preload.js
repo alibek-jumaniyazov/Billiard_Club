@@ -86,7 +86,10 @@ contextBridge.exposeInMainWorld('billiardclubDesktop', {
     status: () => ipcRenderer.invoke('billiardclub:lights:status'),
     enable: (token) => ipcRenderer.invoke('billiardclub:lights:enable', { token: String(token ?? '') }),
     disable: () => ipcRenderer.invoke('billiardclub:lights:disable'),
-    /** Kassa ekranidagi stollar holati (har o'zgarishda) */
+    /**
+     * Kassa ekranidagi stollar holati (har o'zgarishda). "30 daqiqaga" o'yin uchun
+     * `planEndsAt` (tugash payti) va `timeUpAt` (vaqti tugab to'xtagan payt) ham o'tadi.
+     */
     pushView: (view) => {
       if (!view || typeof view !== 'object') return;
       ipcRenderer.send('billiardclub:lights:view', {
@@ -98,6 +101,8 @@ contextBridge.exposeInMainWorld('billiardclubDesktop', {
           since: item?.since ?? null,
           pending: item?.pending === true,
           endedAt: item?.endedAt ?? null,
+          planEndsAt: item?.planEndsAt ?? null,
+          timeUpAt: item?.timeUpAt ?? null,
         })) : [],
       });
     },

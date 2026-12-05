@@ -1,4 +1,4 @@
-import { memo, useEffect, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { memo, useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { App, Button, Dropdown, Tooltip } from 'antd';
 import {
   BellOutlined, BulbFilled, BulbOutlined, CalendarOutlined, CaretRightOutlined, ClockCircleOutlined, CloseCircleOutlined,
@@ -13,7 +13,7 @@ import { TOKENS } from '../../theme/tokens';
 import type { BilliardTable, Session, SessionPlanPayload } from '../../types';
 import { formatClock, formatElapsed, formatNumber } from '../../utils/format';
 import {
-  round2, sessionChargeAmount, sessionElapsedMs, sessionLimitLeftMs, type SegmentLike,
+  round2, sessionChargeAmount, sessionElapsedMs, sessionLimitLeftMs, timingAt, type SegmentLike,
 } from '../../utils/session';
 
 // Only these leaf components tick; card order and page state stay stable.
@@ -33,11 +33,37 @@ LiveAmount.displayName = 'LiveAmount';
  * CHEKLOV uchun sahifa umrida BIR MARTA chalinadi; brauzer ovozni bloklasa
  * jim qoladi — qizil belgi baribir ko'rinib turadi.
  *
- * Kalitda cheklovning o'zi ham bor (vaqt yoki summa): mijoz "yana 20 mingga"
- * yoki "+30 daqiqa" deb uzaytirsa, YANGI chegara tugaganda signal qayta
- * chalinadi. Faqat sessiya ID si bo'lganida ikkinchi marta jim qolardi.
+ * Kalitda cheklovning o'zi ham bor (tugash payti, eski o'yinda — vaqt yoki summa):
+ * mijoz "yana 20 mingga" yoki "+30 daqiqa" deb uzaytirsa, YANGI chegara tugaganda
+ * signal qayta chalinadi. Faqat sessiya ID si bo'lganida ikkinchi marta jim qolardi.
  */
 const notifiedPlans = new Set<string>();
+/** Sahifa ochilganda shundan oldin tugagan stollar uchun signal chalinmaydi */
+const TIME_UP_SOUND_WINDOW_MS = 2 * 60_000;
+
+/** ISO vaqt -> ms (yo'q yoki buzuq bo'lsa null) */
+const parseMs = (value: string | null | undefined): number | null => {
+  if (!value) return null;
+  const ms = Date.parse(value);
+  return Number.isNaN(ms) ? null : ms;
+};
+
+/**
+ * Berilgan paytga (server soati bo'yicha) yetilganmi. Karta har soniyada qayta
+ * chizilmaydi — faqat AYNAN shu paytda bitta taymer uni qayta chizadi (o'yin
+ * cheklovi tugashi: stol shu soniyada "vaqt tugadi" holatiga o'tadi).
+ */
+const useReachedAt = (targetMs: number | null, offsetMs: number): boolean => {
+  const [tick, setTick] = useState(0);
+  const reached = targetMs !== null && Date.now() + offsetMs >= targetMs;
+  useEffect(() => {
+    if (targetMs === null || reached) return undefined;
+    const delay = Math.min(Math.max(0, targetMs - (Date.now() + offsetMs)) + 20, 2_147_000_000);
+    const timer = window.setTimeout(() => setTick((n) => n + 1), delay);
+    return () => window.clearTimeout(timer);
+  }, [targetMs, offsetMs, reached, tick]);
+  return reached;
+};
 const playTimeUpSound = () => {
   try {
     const Ctx = window.AudioContext
@@ -66,7 +92,7 @@ const playTimeUpSound = () => {
 };
 
 /**
- * O'yin vaqti cheklovi nishoni: "Qoldi 00:12:30" yoki "Vaqt tugadi +00:02:15"
+ * O'yin vaqti cheklovi nishoni: "Qoldi 00:12:30" yoki "Vaqt tugadi 21:30 · to'lanmagan"
  * (har soniyada faqat shu barg qayta chiziladi).
  *
  * Ikki xil cheklov bitta ko'rinishda:
@@ -74,9 +100,14 @@ const playTimeUpSound = () => {
  *  - summa limiti (limitAmount) — qolgan pul JORIY narx bo'yicha vaqtga
  *    aylanadi (utils/session.ts: sessionLimitLeftMs), shuning uchun transferdan
  *    keyin ham to'g'ri. Narx 0 bo'lsa limitga yetilmaydi — nishon ko'rinmaydi.
+ * Cheklov tugaganda o'yin avtomatik to'xtaydi (`timeUpMs`). Yangi qoida joriy
+ * qilinishidan oldin boshlangan o'yin (`planEndsAt` yo'q) esa avvalgidek davom etadi —
+ * unda "Vaqt tugadi +00:02:15" va signal.
  */
-const PlannedBadge = memo(({ session, segments, fallbackPrice, offsetMs }: {
+const PlannedBadge = memo(({ session, segments, fallbackPrice, offsetMs, timeUpMs = null }: {
   session: Session; segments: SegmentLike[] | null; fallbackPrice: number; offsetMs: number;
+  /** O'yin cheklov tugagani uchun to'xtagan payt — nishon "Vaqt tugadi 21:30" bo'ladi */
+  timeUpMs?: number | null;
 }) => {
   const { t } = useTranslation();
   const now = useNow();
@@ -85,12 +116,21 @@ const PlannedBadge = memo(({ session, segments, fallbackPrice, offsetMs }: {
     ? sessionLimitLeftMs(session, fallbackPrice, now + offsetMs, segments)
     : (session.plannedMinutes ?? 0) * 60_000 - sessionElapsedMs(session, now + offsetMs);
   const expired = leftMs !== null && leftMs <= 0;
+  // Avtomatik to'xtamaydigan (eski) o'yin — signal shu yerda; yangisi kartada (timeUpMs)
+  const legacy = session.status === 'active' && !session.planEndsAt;
   const planKey = `${session.id}|${session.plannedMinutes ?? ''}|${session.limitAmount ?? ''}`;
   useEffect(() => {
-    if (!expired || session.status !== 'active' || notifiedPlans.has(planKey)) return;
+    if (!expired || !legacy || notifiedPlans.has(planKey)) return;
     notifiedPlans.add(planKey);
     playTimeUpSound();
-  }, [expired, planKey, session.status]);
+  }, [expired, legacy, planKey]);
+  if (timeUpMs !== null) {
+    return (
+      <span className="table-plan-badge is-time-up" role="status">
+        <BellOutlined />{t('tables.timeUpBadge', { time: formatClock(timeUpMs) })}
+      </span>
+    );
+  }
   if (leftMs === null) return null;
   return (
     <span className={`table-plan-badge${expired ? ' is-expired' : leftMs <= 5 * 60_000 ? ' is-soon' : ''}`} role="status">
@@ -167,6 +207,35 @@ const TableCard = memo(({
   const { modal } = App.useApp();
   const currency = useCurrency();
   const isBusy = table.status === 'busy';
+  /*
+   * O'YIN CHEKLOVI TUGADI ("30 daqiqaga", "50 000 so'mga"): o'yin avtomatik to'xtagan —
+   * stol chirog'i o'chgan, taymer va summa tugash soniyasida muzlagan, stol TO'LANMAGAN
+   * holda hisob-kitobni kutadi (miltillaydi). Server to'xtatgan (`expiredAt`) yoki
+   * tugash payti hozirgina o'tgan (server holati keyingi yangilanishda keladi) — karta
+   * AYNAN shu soniyada qayta chiziladi. Davom ettirish faqat uzaytirish bilan.
+   */
+  const planEndsAtMs = session?.status === 'active' ? parseMs(session.planEndsAt) : null;
+  const planReached = useReachedAt(planEndsAtMs, offsetMs);
+  const timeUpMs = !session ? null
+    : session.status === 'paused' && session.expiredAt ? parseMs(session.expiredAt)
+      : planReached ? planEndsAtMs : null;
+  const isTimeUp = isBusy && timeUpMs !== null;
+  // HISOB KO'RINISHI: vaqti tugagan o'yin tugash paytida muzlagan (timingAt). Sekundlik
+  // taymer keyingi "tik"ini kutmaydi — karta almashgan soniyadanoq 30:00 va to'liq summa
+  // (aks holda bir soniyagacha "Vaqt tugadi" yonida 29:59 / kamroq summa turardi)
+  const billedSession = useMemo(
+    () => (session && timeUpMs !== null ? timingAt(session, timeUpMs) : session),
+    [session, timeUpMs],
+  );
+  const timeUpSessionId = isTimeUp ? session?.id ?? null : null;
+  useEffect(() => {
+    if (timeUpMs === null || timeUpSessionId === null) return;
+    const key = `${timeUpSessionId}|${timeUpMs}`;
+    if (notifiedPlans.has(key)) return;
+    notifiedPlans.add(key);
+    // Sahifa ochilganda ancha oldin tugagan stollar uchun chalinmaydi — faqat hozirgisi
+    if (Date.now() + offsetMs - timeUpMs <= TIME_UP_SOUND_WINDOW_MS) playTimeUpSound();
+  }, [timeUpMs, timeUpSessionId, offsetMs]);
   const isPaused = session?.status === 'paused';
   const isOfflineSession = !!session?.offlineLocalId;
   // Serverga hali yetmagan o'zgarish bor: oflayn boshlangan yoki oflayn ko'chirilgan o'yin
@@ -221,14 +290,9 @@ const TableCard = memo(({
       });
     } else onLightToggle?.(table, !lightTarget);
   };
-  const moreItems = [
-    ...(isBusy && session ? [{ key: 'transfer', icon: <SwapOutlined />,
-      label: <Tooltip title={isPaused ? t('tables.transferPausedHint') : undefined}><span>{t('tables.transfer')}</span></Tooltip>,
-      disabled: isPaused || pending, onClick: () => onTransfer(table) }] : []),
-    ...(hasLight && lightOverride && onLightAuto ? [{ key: 'light-auto', icon: <SyncOutlined />,
-      label: t('tables.lightsOverrideAuto'), disabled: !lightOnline || lightPending, onClick: () => onLightAuto(table) }] : []),
-    // O'yin vaqti cheklovi: belgilangan vaqt yoki summa limiti (bittasi)
-    ...(isBusy && session && onPlanChange ? (() => {
+  // O'yin vaqti cheklovi: belgilangan vaqt yoki summa limiti (bittasi). Vaqti tugab
+  // to'xtagan o'yin ham shu bilan davom ettiriladi ("Uzaytirish")
+  const planItems = isBusy && session && onPlanChange ? (() => {
       const limit = session.limitAmount ?? null;
       // JORIY narx: ochiq segment (transferdan keyin yangi stol), bo'lmasa muhrlangan narx
       const price = segments?.find((seg) => !seg.endedAt)?.pricePerHour
@@ -259,14 +323,41 @@ const TableCard = memo(({
           label: t(limit !== null ? 'tables.limitRemove' : 'tables.planRemove'),
           disabled: pending, onClick: () => onPlanChange(session, { plannedMinutes: null }) }] : []),
       ];
-    })() : []),
+    })() : [];
+  const moreItems = [
+    ...(isBusy && session ? [{ key: 'transfer', icon: <SwapOutlined />,
+      label: <Tooltip title={isTimeUp ? t('tables.timeUpTransferHint') : isPaused ? t('tables.transferPausedHint') : undefined}>
+        <span>{t('tables.transfer')}</span></Tooltip>,
+      disabled: isPaused || isTimeUp || pending, onClick: () => onTransfer(table) }] : []),
+    ...(hasLight && lightOverride && onLightAuto ? [{ key: 'light-auto', icon: <SyncOutlined />,
+      label: t('tables.lightsOverrideAuto'), disabled: !lightOnline || lightPending, onClick: () => onLightAuto(table) }] : []),
+    ...planItems,
     ...(isBusy && session && canCancelGames ? [{ key: 'cancel', icon: <CloseCircleOutlined />, danger: true,
       label: <Tooltip title={!canCancel ? t('tables.cancelNeedsAdmin') : undefined}><span>{t('tables.cancelTooltip')}</span></Tooltip>,
       disabled: !canCancel || pending, onClick: confirmCancel }] : []),
   ];
 
-  const stateClass = isBusy ? isPaused ? 'is-paused' : 'is-busy' : 'is-free';
+  const stateClass = isBusy ? isTimeUp ? 'is-time-up' : isPaused ? 'is-paused' : 'is-busy' : 'is-free';
   const displayName = table.name || `${t('common.table')} ${table.number}`;
+  /*
+   * Pauza/davom ettirish tugmasi o'rnida: vaqti tugagan o'yinda — "Uzaytirish" menyusi
+   * (+30 daqiqa, +1 soat, limit, cheklovni olib tashlash). Oddiy davom ettirish
+   * cheklovi tugagan o'yinni qaytarmaydi (server ham rad etadi).
+   */
+  const pauseControl = !session ? null : isTimeUp ? (planItems.length > 0 && (
+    <Dropdown menu={{ items: planItems }} trigger={['click']} placement="bottomLeft">
+      <Tooltip title={t('tables.timeUpExtendHint')}>
+        <Button className="table-extend-btn" icon={<FieldTimeOutlined />} loading={pending}
+          aria-label={t('tables.timeUpExtend')} />
+      </Tooltip>
+    </Dropdown>
+  )) : (
+    <Tooltip title={t(isPaused ? 'tables.resume' : 'tables.pause')}>
+      <Button icon={isPaused ? <CaretRightOutlined /> : <PauseCircleOutlined />} loading={pending}
+        aria-label={t(isPaused ? 'tables.resume' : 'tables.pause')} onClick={() => onPauseResume(session, table)} />
+    </Tooltip>
+  );
+  const timeUpClock = timeUpMs !== null ? formatClock(timeUpMs) : '';
   const rowLamp = showLamp && (lampState === 'on' || lampState === 'error') && <Tooltip title={lampTitle}>
     <em className={`table-lamp is-${lampState}`} role="img" aria-label={lampTitle}>
       {lampState === 'on' ? <BulbFilled /> : <BulbOutlined />}{t(`tables.lamp_${lampState}`)}
@@ -290,7 +381,8 @@ const TableCard = memo(({
             {session.barAmount > 0 && <em><CoffeeOutlined />{formatNumber(session.barAmount)}</em>}
             {isQueuedSession && <em className="is-warning"><CloudSyncOutlined />{t('offline.queuePending')}</em>}
             {session.limitAmount != null && <em className="is-limit"><WalletOutlined />{t('tables.limitBadge', { amount: formatNumber(session.limitAmount) })}</em>}
-            {hasPlan ? <PlannedBadge session={session} segments={segments} fallbackPrice={table.pricePerHour} offsetMs={offsetMs} /> : null}
+            {hasPlan || isTimeUp ? <PlannedBadge session={session} segments={segments} fallbackPrice={table.pricePerHour}
+              offsetMs={offsetMs} timeUpMs={isTimeUp ? timeUpMs : null} /> : null}
             {reservation && <em className="is-reservation"><CalendarOutlined />{reservation}</em>}
             {rowLamp}
           </span> : <span>
@@ -301,18 +393,18 @@ const TableCard = memo(({
         </div>
         <div className="table-row__live">
           {isBusy && session ? <>
-            <ElapsedTime from={session.startTime} computeMs={(now) => sessionElapsedMs(session, now + offsetMs)} paused={isPaused}
-              style={{ fontSize: 17, fontWeight: 650, color: isPaused ? TOKENS.color.semantic.warning : TOKENS.color.text.primary }} />
-            <LiveAmount session={session} fallbackPrice={table.pricePerHour} segments={segments} offsetMs={offsetMs} currency={currency} size="md" />
+            <ElapsedTime from={session.startTime} computeMs={(now) => sessionElapsedMs(billedSession ?? session, now + offsetMs)}
+              paused={isPaused || isTimeUp}
+              style={{ fontSize: 17, fontWeight: 650, color: isTimeUp ? TOKENS.color.semantic.error
+                : isPaused ? TOKENS.color.semantic.warning : TOKENS.color.text.primary }} />
+            <LiveAmount session={billedSession ?? session} fallbackPrice={table.pricePerHour} segments={segments}
+              offsetMs={offsetMs} currency={currency} size="md" />
           </> : isBusy ? <span className="table-row__muted">{t('tables.sessionUnavailable')}</span>
             : <StatusTag status="free" label={t('status.free')} />}
         </div>
         <div className="table-row__actions">
           {isBusy && session ? <>
-            <Tooltip title={t(isPaused ? 'tables.resume' : 'tables.pause')}>
-              <Button icon={isPaused ? <CaretRightOutlined /> : <PauseCircleOutlined />} loading={pending}
-                aria-label={t(isPaused ? 'tables.resume' : 'tables.pause')} onClick={() => onPauseResume(session, table)} />
-            </Tooltip>
+            {pauseControl}
             {onOrder && <Tooltip title={t('tables.addOrder')}>
               <Button icon={<CoffeeOutlined />} aria-label={t('tables.addOrder')} onClick={() => onOrder(table)} />
             </Tooltip>}
@@ -320,9 +412,10 @@ const TableCard = memo(({
             {moreItems.length > 0 && <Dropdown menu={{ items: moreItems }} trigger={['click']} placement="bottomRight">
               <Button icon={<EllipsisOutlined />} aria-label={t('tables.moreActions')} />
             </Dropdown>}
-            {canCheckout && <Tooltip title={offlineBlocked ? t('offline.checkoutOfflineTitle') : undefined}>
-              <Button className="table-row__primary" type="primary" icon={<DollarOutlined />} disabled={pending}
-                onClick={() => onCheckout(table)}>{t('tables.end')}</Button>
+            {canCheckout && <Tooltip title={offlineBlocked ? t('offline.checkoutOfflineTitle')
+              : isTimeUp ? t('tables.timeUpUnpaid') : undefined}>
+              <Button className={`table-row__primary${isTimeUp ? ' is-due' : ''}`} type="primary" icon={<DollarOutlined />}
+                disabled={pending} onClick={() => onCheckout(table)}>{t('tables.end')}</Button>
             </Tooltip>}
           </> : isBusy ? null : <>
             {lightButton}
@@ -366,22 +459,31 @@ const TableCard = memo(({
                 {lampState === 'on' && <b>{t('tables.lightsStateOn')}</b>}
               </span>
             </Tooltip>}
-            <span className="pool-chip">{t(isBusy ? isPaused ? 'status.paused' : 'status.active' : 'status.free')}</span>
+            <span className="pool-chip">{t(isBusy ? isTimeUp ? 'tables.timeUpChip' : isPaused ? 'status.paused' : 'status.active' : 'status.free')}</span>
           </div>
 
           {isBusy && session ? <>
             <div className="pool-card__live">
-              <ElapsedTime from={session.startTime} computeMs={(now) => sessionElapsedMs(session, now + offsetMs)} paused={isPaused}
-                className="pool-card__timer" />
-              <LiveAmount session={session} fallbackPrice={table.pricePerHour} segments={segments} offsetMs={offsetMs} currency={currency} />
+              <ElapsedTime from={session.startTime} computeMs={(now) => sessionElapsedMs(billedSession ?? session, now + offsetMs)}
+                paused={isPaused || isTimeUp} className="pool-card__timer" />
+              <LiveAmount session={billedSession ?? session} fallbackPrice={table.pricePerHour} segments={segments}
+                offsetMs={offsetMs} currency={currency} />
             </div>
+            {isTimeUp && <div className="pool-card__timeup" role="alert">
+              <BellOutlined aria-hidden />
+              <span>
+                <b>{t('tables.timeUpTitle', { time: timeUpClock })}</b>
+                <em>{t('tables.timeUpUnpaid')}</em>
+              </span>
+            </div>}
             <div className="pool-card__meta">
               <span title={session.customerName || t('tables.guest')}><UserOutlined />{session.customerName || t('tables.guest')}</span>
               <span><ClockCircleOutlined />{formatClock(session.startTime)}</span>
               {session.barAmount > 0 && <span><CoffeeOutlined />{formatNumber(session.barAmount)}</span>}
               {isQueuedSession && <span className="is-warning"><CloudSyncOutlined />{t('offline.queuePending')}</span>}
               {session.limitAmount != null && <span className="is-limit"><WalletOutlined />{t('tables.limitBadge', { amount: formatNumber(session.limitAmount) })}</span>}
-              {hasPlan ? <PlannedBadge session={session} segments={segments} fallbackPrice={table.pricePerHour} offsetMs={offsetMs} /> : null}
+              {/* Vaqti tugagan stolda nishon o'rnini yuqoridagi "Vaqt tugadi" bloki egallaydi */}
+              {hasPlan && !isTimeUp ? <PlannedBadge session={session} segments={segments} fallbackPrice={table.pricePerHour} offsetMs={offsetMs} /> : null}
               {reservation && <span className="pool-reservation"><CalendarOutlined />{reservation}</span>}
             </div>
           </> : isBusy ? <p className="pool-card__idle"><span>{t('tables.sessionUnavailable')}</span></p> : (
@@ -396,10 +498,7 @@ const TableCard = memo(({
 
       <div className="pool-card__actions">
         {isBusy && session ? <>
-          <Tooltip title={t(isPaused ? 'tables.resume' : 'tables.pause')}>
-            <Button icon={isPaused ? <CaretRightOutlined /> : <PauseCircleOutlined />} loading={pending}
-              aria-label={t(isPaused ? 'tables.resume' : 'tables.pause')} onClick={() => onPauseResume(session, table)} />
-          </Tooltip>
+          {pauseControl}
           {onOrder && <Tooltip title={t('tables.addOrder')}>
             <Button icon={<CoffeeOutlined />} aria-label={t('tables.addOrder')} onClick={() => onOrder(table)} />
           </Tooltip>}
@@ -407,9 +506,10 @@ const TableCard = memo(({
           {moreItems.length > 0 && <Dropdown menu={{ items: moreItems }} trigger={['click']} placement="bottomRight">
             <Button icon={<EllipsisOutlined />} aria-label={t('tables.moreActions')} />
           </Dropdown>}
-          {canCheckout && <Tooltip title={offlineBlocked ? t('offline.checkoutOfflineTitle') : undefined}>
-            <Button className="pool-card__primary" type="primary" icon={<DollarOutlined />} disabled={pending}
-              onClick={() => onCheckout(table)}>{t('tables.end')}</Button>
+          {canCheckout && <Tooltip title={offlineBlocked ? t('offline.checkoutOfflineTitle')
+            : isTimeUp ? t('tables.timeUpUnpaid') : undefined}>
+            <Button className={`pool-card__primary${isTimeUp ? ' is-due' : ''}`} type="primary" icon={<DollarOutlined />}
+              disabled={pending} onClick={() => onCheckout(table)}>{t('tables.end')}</Button>
           </Tooltip>}
         </> : isBusy ? null : <>
           {lightButton}

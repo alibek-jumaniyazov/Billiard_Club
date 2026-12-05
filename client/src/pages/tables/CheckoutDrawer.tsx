@@ -26,6 +26,7 @@ import {
   Typography,
 } from 'antd';
 import {
+  BellOutlined,
   CheckCircleOutlined,
   CloudSyncOutlined,
   DeleteOutlined,
@@ -71,6 +72,7 @@ import type {
   SessionReceiptBarItem,
 } from '../../types';
 import {
+  formatClock,
   formatDateTime,
   formatNumber,
   formatSeconds,
@@ -83,6 +85,7 @@ import {
   sessionDurationSeconds,
   sessionSegmentBilling,
   sessionTableAmount,
+  sessionTimeUpMs,
   timingFromReceipt,
   type SegmentLike,
   type SessionTiming,
@@ -172,20 +175,28 @@ const localReceipt = (
   offsetMs: number,
 ): SessionReceipt => {
   const nowMs = Date.now() + offsetMs;
+  // VAQTI TUGAGAN O'YIN (server receipt() bilan bir xil): tugash payti o'tgan faol
+  // o'yin shu paytda to'xtagan hisoblanadi — hisob tugash soniyasida muzlaydi
+  const timeUpMs = sessionTimeUpMs(session, nowMs);
+  const stoppedNow = session.status === 'active' && timeUpMs !== null;
+  const status: Session['status'] = stoppedNow ? 'paused' : session.status;
+  const pausedAt = stoppedNow ? session.planEndsAt ?? null : session.pausedAt ?? null;
   // timingFromReceipt joriy pauzani totalPausedMs dan AYIRADI (server chekida u
   // qo'shilgan bo'ladi); keshdagi sessiyada qo'shilmagan — shu yerda qo'shamiz
   const pauseSoFar =
-    session.status === 'paused' && session.pausedAt
-      ? Math.max(0, nowMs - Date.parse(session.pausedAt))
+    status === 'paused' && pausedAt
+      ? Math.max(0, nowMs - Date.parse(pausedAt))
       : 0;
   return {
     serverNow: new Date(nowMs).toISOString(),
     sessionId: session.id,
-    status: session.status,
+    status,
     live: true,
     startTime: session.startTime,
-    pausedAt: session.pausedAt ?? null,
+    pausedAt,
     totalPausedMs: (session.totalPausedMs || 0) + pauseSoFar,
+    planEndsAt: status === 'active' ? session.planEndsAt ?? null : null,
+    timeUpAt: timeUpMs !== null ? new Date(timeUpMs).toISOString() : null,
     durationSeconds: null,
     durationMinutes: null,
     pricePerHour: session.pricePerHour ?? table.pricePerHour,
@@ -275,6 +286,43 @@ const BarItemsList = ({
     </ul>
   );
 };
+
+/* ------------------------------------------------------- O'yin holati eslatmasi */
+
+/**
+ * Hisob-kitob oynasi tepasidagi eslatma (har soniyada faqat shu barg yangilanadi):
+ *  - o'yin cheklovi ("30 daqiqaga") tugab AVTOMATIK to'xtagan — qizil: qachon
+ *    to'xtagani va hisob shu paytgacha ekani. Oyna ochiq turganda tugasa ham AYNAN
+ *    o'sha soniyada chiqadi (summa ham o'sha soniyada muzlaydi — timingAt);
+ *  - oddiy pauza — avvalgidek sariq eslatma.
+ */
+const SessionStateNotice = memo(({ timing, timeUpAt, offsetMs, lightOff }: {
+  timing: SessionTiming;
+  /** Server (yoki oflayn chek) aytgan to'xtash payti */
+  timeUpAt: string | null;
+  offsetMs: number;
+  /** Stolda chiroq boshqaruvi bor — vaqt tugaganda chirog'i o'chirilgan */
+  lightOff: boolean;
+}) => {
+  const { t } = useTranslation();
+  const now = useNow();
+  const parsed = timeUpAt ? Date.parse(timeUpAt) : NaN;
+  const stoppedMs = Number.isNaN(parsed) ? sessionTimeUpMs(timing, now + offsetMs) : parsed;
+  if (stoppedMs !== null) {
+    return (
+      <Alert
+        type="error"
+        showIcon
+        icon={<BellOutlined />}
+        message={t('tables.timeUpCheckoutTitle', { time: formatClock(stoppedMs) })}
+        description={t(lightOff ? 'tables.timeUpCheckoutDesc' : 'tables.timeUpCheckoutDescNoLight')}
+      />
+    );
+  }
+  if (timing.status !== 'paused') return null;
+  return <Alert type="warning" showIcon icon={<PauseCircleOutlined />} message={t('tables.pausedBanner')} />;
+});
+SessionStateNotice.displayName = 'SessionStateNotice';
 
 /* --------------------------------------------------------- Jonli chek paneli */
 
@@ -1206,7 +1254,6 @@ const CheckoutDrawer = ({
   };
 
   const live = receipt?.live !== false;
-  const isPausedNow = timing?.status === 'paused';
 
   // Klaviatura yorliqlari (POS tezligi): Enter — yakunlash (End tugmasi ruxsat
   // bergandagina, TEXTAREA va ochiladigan ro'yxatdan tashqari), 1/2/3 — naqd/karta/o'tkazma (faqat
@@ -1486,14 +1533,9 @@ const CheckoutDrawer = ({
             />
           )}
 
-          {isPausedNow && (
-            <Alert
-              type="warning"
-              showIcon
-              icon={<PauseCircleOutlined />}
-              message={t('tables.pausedBanner')}
-            />
-          )}
+          {/* Vaqti tugab to'xtagan (to'lanmagan) yoki pauzadagi o'yin */}
+          <SessionStateNotice timing={timing} timeUpAt={receipt.timeUpAt ?? null} offsetMs={offsetMs}
+            lightOff={table?.lightControl === true} />
 
           <LiveReceipt
             timing={timing}

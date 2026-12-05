@@ -26,6 +26,53 @@ const entry = (seq: number, kind: string, meta: Record<string, unknown>, status:
   labelKey: 'x', createdAt: NOW - 1000, attempts: 0, status, meta: { kind, ...meta },
 });
 
+describe('buildLightHubView — o‘yin cheklovi ("30 daqiqaga")', () => {
+  it('faol o‘yin tugash paytini uzatadi — markaz chiroqni AYNAN shu soniyada o‘chiradi', () => {
+    const planEndsAt = '2026-11-21T18:30:00.000Z';
+    const view = buildLightHubView([table(1, { planEndsAt })], [], NOW - 1000, NOW);
+    expect(view.tables[0]).toMatchObject({ session: 'active', planEndsAt, timeUpAt: null });
+    // Pauzadagi o'yinda tugash payti yo'q
+    const paused = buildLightHubView(
+      [table(1, { status: 'paused', pausedAt: '2026-11-21T17:50:00Z', planEndsAt: null })], [], NOW - 1000, NOW,
+    );
+    expect(paused.tables[0]).toMatchObject({ session: 'paused', planEndsAt: null, timeUpAt: null });
+  });
+
+  it('vaqti tugab to‘xtagan o‘yin — "o‘yin yo‘q" + timeUpAt (eski markaz ham o‘chiradi, grace yo‘q)', () => {
+    const expiredAt = '2026-11-21T17:45:00.000Z';
+    const view = buildLightHubView(
+      [table(1, { status: 'paused', pausedAt: expiredAt, expiredAt })], [], NOW - 1000, NOW,
+    );
+    expect(view.tables[0]).toEqual({
+      tableId: 1, session: null, since: expiredAt, pending: false, endedAt: null, planEndsAt: null, timeUpAt: expiredAt,
+    });
+  });
+
+  it('tugash payti o‘tgan, server holati hali kelmagan faol o‘yin ham vaqti tugagan hisoblanadi', () => {
+    const planEndsAt = '2026-11-21T17:59:59.000Z';
+    const view = buildLightHubView([table(1, { planEndsAt })], [], NOW - 1000, NOW);
+    expect(view.tables[0]).toMatchObject({ session: null, since: planEndsAt, timeUpAt: planEndsAt, planEndsAt: null, endedAt: null });
+  });
+
+  it('vaqti tugagan o‘yinning hisob-kitobi navbatda — timeUpAt saqlanadi (chiroq qayta yonib ketmaydi)', () => {
+    const view = buildLightHubView([table(1)], [
+      entry(1, 'session.end', { tableId: 1, at: '2026-11-21T17:58:00Z', timeUpAt: '2026-11-21T17:45:00Z' }),
+    ], NOW - 1000, NOW);
+    expect(view.tables[0]).toMatchObject({
+      session: null, pending: true, endedAt: '2026-11-21T17:58:00.000Z', timeUpAt: '2026-11-21T17:45:00.000Z',
+    });
+  });
+
+  it('oflayn uzaytirish (session.plan) ham o‘yin amali — markaz uni bulut tasdiqlaguncha ustun qo‘yadi', () => {
+    const view = buildLightHubView([table(1, { planEndsAt: '2026-11-21T18:30:00.000Z' })], [
+      entry(1, 'session.plan', { tableId: 1, at: '2026-11-21T17:59:00Z', plannedMinutes: 90 }),
+    ], NOW - 1000, NOW);
+    expect(view.tables[0]).toMatchObject({
+      session: 'active', pending: true, since: '2026-11-21T17:59:00.000Z', planEndsAt: '2026-11-21T18:30:00.000Z',
+    });
+  });
+});
+
 describe('buildLightHubView', () => {
   it('serverdagi o‘yinlar navbatsiz (pending=false), pauza vaqti bilan', () => {
     const view = buildLightHubView(
@@ -34,9 +81,9 @@ describe('buildLightHubView', () => {
     );
     expect(view.fetchedAt).toBe(NOW - 5000);
     expect(view.tables).toEqual([
-      { tableId: 1, session: null, since: null, pending: false, endedAt: null },
-      { tableId: 2, session: 'paused', since: '2026-11-21T17:30:00.000Z', pending: false, endedAt: null },
-      { tableId: 3, session: 'active', since: '2026-11-21T17:00:00.000Z', pending: false, endedAt: null },
+      { tableId: 1, session: null, since: null, pending: false, endedAt: null, planEndsAt: null, timeUpAt: null },
+      { tableId: 2, session: 'paused', since: '2026-11-21T17:30:00.000Z', pending: false, endedAt: null, planEndsAt: null, timeUpAt: null },
+      { tableId: 3, session: 'active', since: '2026-11-21T17:00:00.000Z', pending: false, endedAt: null, planEndsAt: null, timeUpAt: null },
     ]);
   });
 
@@ -56,9 +103,11 @@ describe('buildLightHubView', () => {
     );
     expect(view.tables[0]).toEqual({
       tableId: 1, session: 'active', since: '2026-11-21T17:59:00.000Z', pending: true, endedAt: null,
+      planEndsAt: null, timeUpAt: null,
     });
     expect(view.tables[1]).toEqual({
       tableId: 2, session: null, since: '2026-11-21T17:58:00.000Z', pending: true, endedAt: '2026-11-21T17:58:00.000Z',
+      planEndsAt: null, timeUpAt: null,
     });
   });
 

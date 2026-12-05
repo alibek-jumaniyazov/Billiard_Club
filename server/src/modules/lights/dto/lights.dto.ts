@@ -475,6 +475,18 @@ export class BridgeReportItemDto {
   @IsString()
   @MaxLength(300)
   error?: string | null;
+
+  /**
+   * Rele IP manzili O'ZGARGAN (Wi‑Fi/router qayta yoqildi, DHCP boshqa IP berdi): agent
+   * releni qurilma ID si bo'yicha shu YANGI manzilda topdi va buyruq bajarildi.
+   * Faqat lokal tarmoq IPv4 manzili ("192.168.1.23" yoki "192.168.1.23:6668"); qolgan
+   * shartlar (Tuya drayveri, joriy sozlama) servisda tekshiriladi.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  @Matches(/^\d{1,3}(\.\d{1,3}){3}(:\d{1,5})?$/)
+  host?: string | null;
 }
 
 /** Agent -> server hisoboti (POST /api/bridge/report) */

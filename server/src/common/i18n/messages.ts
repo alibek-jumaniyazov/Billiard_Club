@@ -51,6 +51,8 @@ const messages: Record<Language, Record<string, string>> = {
     'sessions.alreadyEnded': 'Sessiya allaqachon tugagan',
     'sessions.onlyActivePausable': 'Faqat faol sessiyani pauzaga olish mumkin',
     'sessions.notPaused': 'Sessiya pauzada emas',
+    'sessions.timeUp':
+      "O'yin vaqti tugagan — davom ettirish uchun vaqtni uzaytiring (yoki cheklovni olib tashlang) yoki hisob-kitob qiling",
     'sessions.paused': "O'yin pauzaga olindi",
     'sessions.resumed': "O'yin davom ettirildi",
     'sessions.planUpdated': "O'yin vaqti yangilandi",
@@ -434,6 +436,8 @@ const messages: Record<Language, Record<string, string>> = {
     'sessions.alreadyEnded': 'Сессия уже завершена',
     'sessions.onlyActivePausable': 'Приостановить можно только активную сессию',
     'sessions.notPaused': 'Сессия не на паузе',
+    'sessions.timeUp':
+      'Время игры вышло — чтобы продолжить, продлите время (или уберите лимит) либо проведите расчёт',
     'sessions.paused': 'Игра приостановлена',
     'sessions.resumed': 'Игра продолжена',
     'sessions.planUpdated': 'Время игры обновлено',

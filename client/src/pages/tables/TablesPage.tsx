@@ -689,8 +689,9 @@ const TablesPage = () => {
    * (offline/overlay.ts izohiga qarang).
    */
   const viewTables = useMemo(
-    () => applyQueueToTables(tables, entries),
-    [tables, entries],
+    // Server segmentlari: summa limitli o'yinning oflayn amaldan keyingi tugash payti uchun
+    () => applyQueueToTables(tables, entries, Date.now(), (session) => segmentsMap[session.id] ?? null),
+    [tables, entries, segmentsMap],
   );
   viewTablesRef.current = viewTables;
 
@@ -735,12 +736,41 @@ const TablesPage = () => {
   // Kassir ko'rib turgan holat (navbatdagi amallar bilan) markazga uzatiladi:
   // internet uzilsa ham chiroq o'yin bilan birga yonadi/o'chadi
   const hubRunning = Boolean(hubStatus?.running);
+  /**
+   * O'YIN CHEKLOVI TUGASHI ("30 daqiqaga"): eng yaqin tugash paytida
+   *  - holat chiroq markaziga QAYTA uzatiladi (vaqti tugagan stol — "o'yin yo'q").
+   *    Yangi markaz chiroqni shu soniyada o'zi ham o'chiradi (`planEndsAt`), eski
+   *    versiyadagisi esa shu xabar bilan o'chiradi — internetsiz ham;
+   *  - bir necha soniyadan keyin stollar serverdan yangilanadi: server o'yinni
+   *    to'xtatgan holat (va chiroqning haqiqiy holati) 15 soniyalik poll'ni kutmaydi.
+   * Karta esa tugash soniyasida o'zi "vaqt tugadi" holatiga o'tadi (TableCard).
+   */
+  const [planTick, setPlanTick] = useState(0);
+  useEffect(() => {
+    const nowMs = Date.now() + offsetMs;
+    let nextMs = Infinity;
+    for (const tbl of viewTables) {
+      const session = tbl.sessions?.[0];
+      if (session?.status !== 'active' || !session.planEndsAt) continue;
+      const endMs = Date.parse(session.planEndsAt);
+      if (endMs > nowMs && endMs < nextMs) nextMs = endMs;
+    }
+    if (!Number.isFinite(nextMs)) return undefined;
+    const timer = window.setTimeout(() => setPlanTick((n) => n + 1), Math.min(nextMs - nowMs + 50, 2_147_000_000));
+    return () => window.clearTimeout(timer);
+  }, [viewTables, offsetMs, planTick]);
+  useEffect(() => {
+    if (planTick === 0 || !online) return undefined;
+    // Server fon tekshiruvi har 2 soniyada — undan keyin bir marta yangilaymiz
+    const timer = window.setTimeout(() => void fetchTables(true), 3500);
+    return () => window.clearTimeout(timer);
+  }, [planTick, online, fetchTables]);
   useEffect(() => {
     const hub = desktopLights();
     if (!hub || !hubRunning) return;
     const fetchedServerMs = fetchedAt === null ? null : fetchedAt;
     hub.pushView(buildLightHubView(viewTables, entries, fetchedServerMs, Date.now() + offsetMs));
-  }, [viewTables, entries, fetchedAt, offsetMs, hubRunning]);
+  }, [viewTables, entries, fetchedAt, offsetMs, hubRunning, planTick]);
 
   /** Kartalar uchun: markazning jonli chiroq holati qo'shilgan stollar */
   const hubLightTables = useMemo(() => {

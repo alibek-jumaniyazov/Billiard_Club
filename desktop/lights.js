@@ -55,6 +55,29 @@ function loadEngine() {
 const TOKEN_RE = /^[A-Za-z0-9_-]{20,128}$/;
 const DISCOVER_MIN_GAP_MS = 8000;
 
+/** Vaqt maydoni: ISO satr yoki epoch (ms); boshqa tur kelsa — null */
+const timeOrNull = (value) => (typeof value === 'string' || typeof value === 'number' ? value : null);
+
+/**
+ * Kassa ekranidan (preload orqali) kelgan stollar holati — faqat ma'lum maydonlar o'tadi.
+ * `planEndsAt` ("30 daqiqaga" o'yin tugaydigan payt) va `timeUpAt` (o'yin vaqti tugab
+ * to'xtagan payt) ham o'tishi SHART: kassa ma'lumoti bulutdan yangiroq bo'lsa markaz o'yin
+ * cheklovini aynan shundan oladi. Ular tushib qolsa chiroq vaqt tugaganda o'chmaydi va
+ * hisob-kitobdan keyin grace bilan qayta yonadi.
+ */
+function sanitizeView(view) {
+  const tables = Array.isArray(view.tables) ? view.tables.slice(0, 500).map((item) => ({
+    tableId: Number(item && item.tableId),
+    session: item && (item.session === 'active' || item.session === 'paused') ? item.session : null,
+    since: item ? timeOrNull(item.since) : null,
+    pending: Boolean(item && item.pending === true),
+    endedAt: item ? timeOrNull(item.endedAt) : null,
+    planEndsAt: item ? timeOrNull(item.planEndsAt) : null,
+    timeUpAt: item ? timeOrNull(item.timeUpAt) : null,
+  })) : [];
+  return { fetchedAt: timeOrNull(view.fetchedAt), serverNow: timeOrNull(view.serverNow), tables };
+}
+
 /**
  * @param {object} options
  * @param {string} options.appUrl        server manzili (dastur shu serverga ulangan)
@@ -230,18 +253,7 @@ function initLights({ appUrl, getWindow, isTrusted, onEnabledChange }) {
   /** Kassa ekranidagi stollar holati — internetsiz ham chiroq o'yinga ergashadi */
   ipcMain.on('billiardclub:lights:view', (event, view) => {
     if (!isTrusted(event) || !hub || !view || typeof view !== 'object') return;
-    const tables = Array.isArray(view.tables) ? view.tables.slice(0, 500).map((item) => ({
-      tableId: Number(item && item.tableId),
-      session: item && (item.session === 'active' || item.session === 'paused') ? item.session : null,
-      since: item && (typeof item.since === 'string' || typeof item.since === 'number') ? item.since : null,
-      pending: Boolean(item && item.pending === true),
-      endedAt: item && (typeof item.endedAt === 'string' || typeof item.endedAt === 'number') ? item.endedAt : null,
-    })) : [];
-    hub.pushView({
-      fetchedAt: typeof view.fetchedAt === 'string' || typeof view.fetchedAt === 'number' ? view.fetchedAt : null,
-      serverNow: typeof view.serverNow === 'string' || typeof view.serverNow === 'number' ? view.serverNow : null,
-      tables,
-    });
+    hub.pushView(sanitizeView(view));
   });
 
   /** Qo'lda boshqaruv (internetsiz ham): bitta/bir nechta stol yoki hammasi */
@@ -297,4 +309,4 @@ function initLights({ appUrl, getWindow, isTrusted, onEnabledChange }) {
   };
 }
 
-module.exports = { initLights };
+module.exports = { initLights, sanitizeView };

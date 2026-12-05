@@ -259,6 +259,8 @@ function closeQuietly(socket) {
  *   timeoutMs      tinglash muddati (standart 6000)
  *   subnet         '192.168.1' — REQ_DEVINFO shu tarmoqqa yuboriladi (ixtiyoriy)
  *   requestDevInfo false — 3.5 qurilmalarga so'rov yubormaslik (faqat tinglash)
+ *   onDevice       (device) => void — qurilma e'loni KELISHI BILAN (butun muddat kutilmaydi);
+ *                  manzillar kitobi (lib/tuya-addresses.js) shu bilan tez javob beradi
  *   ports, address — testlar uchun: tinglanadigan portlar va manzil
  * @returns {Promise<object[]>}
  */
@@ -282,6 +284,7 @@ async function discoverTuya(options = {}) {
       if (value !== undefined || !(field in merged)) merged[field] = value;
     }
     found.set(device.id, merged);
+    if (typeof options.onDevice === 'function') options.onDevice({ ...merged });
   };
   // Hodisa ishlovchisidagi xato butun agentni to'xtatmasin
   const onMessage = (message, rinfo, port) => {

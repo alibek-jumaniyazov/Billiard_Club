@@ -211,7 +211,9 @@ const LimitModal = ({ table, segments, offsetMs, onSubmit, onClose }: LimitModal
               amount={amount}
             />
           )}
-          <p className="table-limit-note">{t('tables.limitHint')}</p>
+          <p className="table-limit-note">
+            {t(table?.lightControl === true ? 'tables.limitHint' : 'tables.limitHintNoLight')}
+          </p>
         </div>
       </Form>
     </Modal>

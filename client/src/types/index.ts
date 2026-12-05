@@ -530,14 +530,28 @@ export interface Session {
   endTime: string | null;
   pausedAt: string | null;
   totalPausedMs: number;
-  /** Belgilangan o'yin vaqti (daqiqa) — faqat ogohlantirish uchun; null — cheklanmagan */
+  /** Belgilangan o'yin vaqti (daqiqa) — tugaganda o'yin avtomatik to'xtaydi; null — cheklanmagan */
   plannedMinutes?: number | null;
   /**
    * Summa limiti ("50 000 so'mga o'ynayman") — stol summasi shu qiymatga
-   * yetganda ogohlantirish chiqadi. plannedMinutes bilan birga qo'yilmaydi.
+   * yetganda o'yin avtomatik to'xtaydi. plannedMinutes bilan birga qo'yilmaydi.
    * Qolgan vaqt joriy narxdan hisoblanadi (utils/session.ts: sessionLimitLeftMs).
    */
   limitAmount?: number | null;
+  /**
+   * FAOL o'yin cheklovi AYNAN tugaydigan payt (server hisoblagan; pauzada va
+   * cheklovsiz o'yinda null). Kassa summani shu paytda muzlatadi, chiroq o'chadi.
+   * `undefined` — qiymat serverdan emas (oflayn boshlangan/o'zgartirilgan o'yin):
+   * kassa uni o'zi hisoblaydi (utils/session.ts: computePlanEndMs).
+   * null cheklov bilan — yangi qoida joriy qilinishidan oldin boshlangan o'yin
+   * (avvalgidek faqat ogohlantirish).
+   */
+  planEndsAt?: string | null;
+  /**
+   * O'yin cheklovi tugagani uchun AVTOMATIK to'xtagan payt — stol "to'lanmagan,
+   * hisob-kitob qiling" holatida (status 'paused', pausedAt = expiredAt).
+   */
+  expiredAt?: string | null;
   /** Sessiya boshlanganida muhrlangan soatlik narx */
   pricePerHour: number | null;
   durationMinutes: number | null;
@@ -644,6 +658,10 @@ export interface SessionReceipt {
   endTime?: string | null;
   pausedAt?: string | null;
   totalPausedMs: number;
+  /** Faqat live chekda: faol o'yin cheklovi tugaydigan payt — summa shu paytda muzlaydi */
+  planEndsAt?: string | null;
+  /** O'yin cheklovi tugagani uchun to'xtagan payt (to'lanmagan, hisob-kitob kutilmoqda) */
+  timeUpAt?: string | null;
   durationSeconds: number | null;
   durationMinutes: number | null;
   /** Faqat live chekda: joriy segment narxi */
