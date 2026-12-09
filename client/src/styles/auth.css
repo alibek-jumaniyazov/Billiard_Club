@@ -139,6 +139,9 @@
 .auth-panel-footer a { margin-left: 4px; font-weight: 550; }
 .auth-site-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 22px 0 26px; border-top: 1px solid var(--border-subtle); color: var(--text-tertiary); font-size: 10px; line-height: 1.8; letter-spacing: 0.1em; }
 .auth-site-footer a { display: inline-flex; align-items: center; gap: 9px; color: var(--text-secondary); font-size: 12px; letter-spacing: normal; }
+/* Ro'yxatdan o'tish: maxfiylik siyosatiga rozilik izohi (yakuniy qadam) */
+.auth-consent { margin: 16px 0 0; color: var(--text-tertiary); font-size: 12px; line-height: 1.7; text-align: center; }
+.auth-consent a { font-weight: 550; }
 .auth-honeypot { position: absolute; left: -9999px; top: -9999px; width: 1px; height: 1px; overflow: hidden; }
 
 @media (max-width: 1050px) {

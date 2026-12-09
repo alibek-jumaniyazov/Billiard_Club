@@ -35,6 +35,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTiersConfig } from '../hooks/useEntitlements';
 import { TOKENS } from '../theme/tokens';
 import type { Invoice, InvoiceStatus, LimitKey, Plan, SubscriptionStatus } from '../types';
+import { canPurchaseInApp } from '../utils/appShell';
 import { formatNumber } from '../utils/format';
 import { LIMIT_ORDER, tierLabel, tierName } from '../utils/tiers';
 
@@ -82,6 +83,8 @@ const Subscription = () => {
   const [cancellingId, setCancellingId] = useState<number | null>(null);
 
   const isAdmin = user?.role === 'admin';
+  // Google Play ilovasida obuna sotilmaydi: tariflar va to'lovlar tarixi o'rniga faqat holat
+  const purchasesInApp = canPurchaseInApp();
 
   // Jonli soat — qolgan vaqt (kun/soat/daqiqa) real vaqtda yangilanib turadi
   const [now, setNow] = useState(() => dayjs());
@@ -132,9 +135,10 @@ const Subscription = () => {
   useEffect(() => {
     if (!isAdmin) return;
     void fetchStatus();
+    if (!purchasesInApp) return;
     void fetchPlans();
     void fetchInvoices(1);
-  }, [isAdmin, fetchStatus, fetchPlans, fetchInvoices]);
+  }, [isAdmin, purchasesInApp, fetchStatus, fetchPlans, fetchInvoices]);
 
   // Server bergan tarif sessiyadagidan farq qilsa (to'lov tasdiqlandi yoki
   // superadmin imkoniyatlarni o'zgartirdi) — menyu va bo'limlar darhol ochilsin
@@ -173,7 +177,7 @@ const Subscription = () => {
         <PageHeader
           icon={<CrownOutlined />}
           title={t('subscription.pageTitle')}
-          subtitle={t('subscription.pageSubtitle')}
+          subtitle={t(purchasesInApp ? 'subscription.pageSubtitle' : 'subscription.pageSubtitleStore')}
         />
         <Card>
           <EmptyState icon={<StopOutlined />} title={t('subscription.adminOnly')} />
@@ -446,7 +450,7 @@ const Subscription = () => {
             )}
             {anyLimitFull && (
               <Text type="secondary" style={{ display: 'block', marginTop: 6, fontSize: 12.5 }}>
-                {t('tiers.limitReachedHint')}
+                {t(purchasesInApp ? 'tiers.limitReachedHint' : 'tiers.limitReachedHintStore')}
               </Text>
             )}
             {club.isExpired && (
@@ -454,7 +458,7 @@ const Subscription = () => {
                 style={{ display: 'block', marginTop: 12, color: semantic.warning, fontSize: 13 }}
               >
                 <WarningOutlined style={{ marginRight: 6 }} />
-                {t('subscription.expiredNote')}
+                {t(purchasesInApp ? 'subscription.expiredNote' : 'subscription.expiredNoteStore')}
               </Text>
             )}
           </div>
@@ -462,6 +466,25 @@ const Subscription = () => {
       </GlassCard>
     );
   };
+
+  // Google Play ilovasi: obuna holati va qisqa izoh — tariflar, narxlar va to'lovlar yo'q
+  if (!purchasesInApp) {
+    return (
+      <PageTransition>
+        <PageHeader
+          icon={<CrownOutlined />}
+          title={t('subscription.pageTitle')}
+          subtitle={t('subscription.pageSubtitleStore')}
+        />
+
+        {renderHero()}
+
+        <Card>
+          <Text type="secondary">{t('subscription.storeNote')}</Text>
+        </Card>
+      </PageTransition>
+    );
+  }
 
   const invoiceColumns: ColumnsType<Invoice> = [
     {

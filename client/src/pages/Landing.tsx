@@ -13,7 +13,7 @@ import {
 } from '../constants';
 import { BrandLogo } from '../components/ui';
 import { useDocumentHead } from '../hooks/useDocumentHead';
-import { LANDING_PATH, langFromPath } from '../seo/site';
+import { ACCOUNT_DELETION_PATH, LANDING_PATH, PRIVACY_PATH, langFromPath } from '../seo/site';
 import { publicApi } from '../api';
 import { setTrialDays } from '../i18n';
 import type { Plan } from '../types';
@@ -430,6 +430,14 @@ const Landing = () => {
                     <a href={SUPPORT_INSTAGRAM} target="_blank" rel="noreferrer noopener">
                       {instagramHandle}
                     </a>
+                    <span className="lp-footer__dot" aria-hidden>
+                      ·
+                    </span>
+                    <Link to={PRIVACY_PATH}>{t('legal.privacyLink')}</Link>
+                    <span className="lp-footer__dot" aria-hidden>
+                      ·
+                    </span>
+                    <Link to={ACCOUNT_DELETION_PATH}>{t('legal.deletionLink')}</Link>
                   </p>
                   <div className="lp-footer__tools">
                     {/* Oddiy havolalar (hreflang) — qidiruv botlari ikkinchi tildagi sahifani topadi */}

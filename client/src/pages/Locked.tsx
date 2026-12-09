@@ -20,6 +20,7 @@ import { useDocumentHead } from '../hooks/useDocumentHead';
 import { useLogout } from '../hooks/useLogout';
 import { TOKENS } from '../theme/tokens';
 import type { Plan, SubscriptionStatus } from '../types';
+import { canPurchaseInApp } from '../utils/appShell';
 import { isPaymentResolvable } from '../utils/blockReasons';
 
 const { Text, Title } = Typography;
@@ -38,6 +39,8 @@ const PAGE_BG = [
  * (admin) uchun tariflar + xarid oqimi TO'G'RIDAN-TO'G'RI shu yerda ochiladi
  * (server: /subscription* endpointlari @SkipSubscription). To'lov superadmin
  * tomonidan tasdiqlangach "Tekshirish" tugmasi darhol ochib yuboradi.
+ * Google Play ilovasida xarid oqimi yo'q (Play to'lov qoidalari) — holat,
+ * xaridga undamaydigan izoh va "Tekshirish" tugmasi qoladi.
  */
 const Locked = () => {
   const { t, i18n } = useTranslation();
@@ -60,8 +63,11 @@ const Locked = () => {
   const blockNote = isBlocked ? club?.blockNote?.trim() || null : null;
   // To'lov bilan hal bo'ladigan blok (masalan, bepul tarifdan noto'g'ri foydalanish) — egasiga tariflar ochiladi
   const payToUnblock = isBlocked && isPaymentResolvable(blockReason);
+  // Obunani ilova ichida sotib olish mumkinmi (Google Play ilovasida — yo'q)
+  const purchasesInApp = canPurchaseInApp();
   // Xarid oqimi faqat admin uchun: muddati tugaganda yoki blokni to'lov bilan hal qilish mumkin bo'lsa
-  const canPurchase = isAdmin && !needsVerification && (!isBlocked || payToUnblock);
+  const needsPayment = isAdmin && !needsVerification && (!isBlocked || payToUnblock);
+  const canPurchase = needsPayment && purchasesInApp;
 
   useDocumentHead('locked.docTitle');
 
@@ -118,12 +124,13 @@ const Locked = () => {
       ? 'Офлайн-разрешение не подтверждено, истекло или изменилось время устройства. Подключитесь к интернету и нажмите «Проверить». Новые операции приостановлены, сохранённая очередь остаётся на устройстве.'
       : 'Oflayn ruxsat tasdiqlanmadi, eskirdi yoki qurilma vaqti o‘zgardi. Internetga ulaning va «Tekshirish»ni bosing. Yangi amallar to‘xtatilgan, saqlangan navbat qurilmada qoladi.')
     : isBlocked
-    ? blockReason
+    ? // Play ilovasida "obunani to'lang" deydigan sabab matni o'rniga umumiy matn
+      blockReason && (purchasesInApp || !payToUnblock)
       ? t(`locked.reasonDesc.${blockReason}`)
       : t('locked.blockedDesc')
     : wasTrial
-      ? t('locked.trialEndedDesc')
-      : t('locked.expiredDesc');
+      ? t(purchasesInApp ? 'locked.trialEndedDesc' : 'locked.trialEndedDescStore')
+      : t(purchasesInApp ? 'locked.expiredDesc' : 'locked.expiredDescStore');
 
   /** Holatni qayta tekshirish — ochilgan bo'lsa darhol yo'naltiradi */
   const handleRecheck = async () => {
@@ -325,6 +332,13 @@ const Locked = () => {
                 usage={subStatus?.usage ?? null}
                 onChanged={handleChanged}
               />
+            )}
+
+            {/* Google Play ilovasi: xarid oqimi o'rniga qisqa izoh */}
+            {needsPayment && !purchasesInApp && (
+              <GlassCard padding={TOKENS.spacing.md}>
+                <Text type="secondary">{t('subscription.storeNote')}</Text>
+              </GlassCard>
             )}
 
             {/* Kassir/operator: obunani faqat admin uzaytiradi (to'lov bilan ochiladigan blokda ham) */}

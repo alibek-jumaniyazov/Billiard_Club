@@ -21,6 +21,7 @@ import { plannedIntro, useIntroHoldReleased } from './components/brand/introGate
 const loadLanding = () => import('./pages/Landing');
 const Landing = lazy(loadLanding);
 const Download = lazy(() => import('./pages/Download'));
+const Legal = lazy(() => import('./pages/Legal'));
 const Register = lazy(() => import('./pages/Register'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Tables = lazy(() => import('./pages/Tables'));
@@ -221,6 +222,11 @@ const App = () => {
             yangilanadi, Android yangilanishni banner orqali taklif qiladi */}
         <Route path="/download" element={inAppShell ? appEntry : <Download />} />
         <Route path="/locked" element={<Locked />} />
+        {/* Huquqiy sahifalar — kirishsiz, blok holatida va dastur ichida ham ochiq:
+            Google Play shu manzillarni tekshiradi, ilovada esa Profil va kirish
+            sahifasidan ochiladi (statik nusxasi: vite-plugin-seo.ts) */}
+        <Route path="/privacy" element={<Legal doc="privacy" />} />
+        <Route path="/account-deletion" element={<Legal doc="deletion" />} />
 
         <Route
           element={

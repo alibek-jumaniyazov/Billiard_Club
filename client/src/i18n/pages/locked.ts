@@ -32,6 +32,11 @@ export default {
     trialEnded: 'Sinov muddati tugadi',
     trialEndedDesc:
       "7 kunlik bepul sinov yakunlandi. Ishni davom ettirish uchun quyidagi tariflardan birini tanlang.",
+    // Google Play ilovasi: obuna ilova ichida sotilmaydi — xaridga undamaydigan matnlar
+    expiredDescStore:
+      "Klubingizning obuna muddati tugadi. Obuna faollashgach «Holatni tekshirish» tugmasini bosing — ish shu joydan davom etadi.",
+    trialEndedDescStore:
+      "7 kunlik bepul sinov yakunlandi. Obuna faollashgach «Holatni tekshirish» tugmasini bosing — ish shu joydan davom etadi.",
     endedAt: 'Tugagan sana',
     dataSafeTitle: "Ma'lumotlaringiz xavfsiz",
     dataSafeDesc:
@@ -76,6 +81,10 @@ export default {
     trialEnded: 'Пробный период завершён',
     trialEndedDesc:
       'Бесплатный 7-дневный период завершён. Выберите один из тарифов ниже, чтобы продолжить работу.',
+    expiredDescStore:
+      'Срок подписки вашего клуба истёк. Когда подписка будет активирована, нажмите «Проверить статус» — работа продолжится с того же места.',
+    trialEndedDescStore:
+      'Бесплатный 7-дневный период завершён. Когда подписка будет активирована, нажмите «Проверить статус» — работа продолжится с того же места.',
     endedAt: 'Дата окончания',
     dataSafeTitle: 'Ваши данные в безопасности',
     dataSafeDesc:

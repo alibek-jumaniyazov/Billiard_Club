@@ -43,6 +43,7 @@ cd mobile
 npm install
 npm run build:apk          # imzolangan release APK → mobile/dist/BilliardClub-<versiya>.apk
 npm run build:apk:debug    # debug APK (sinov uchun)
+npm run build:aab          # Google Play uchun imzolangan AAB → mobile/dist/BilliardClub-<versiya>.aab
 ```
 
 Talablar: **JDK 21** va **Android SDK** (platform 36, build-tools 35/36).
@@ -81,6 +82,24 @@ bir martalik "Yangilash" bannerini ko'rsatadi; APK tizim brauzerida yuklanadi
 (`MainActivity.java` — WebView fayllarni o'zi yuklamaydi). Imzo kaliti har doim
 bir xil bo'lishi SHART — aks holda yangi APK eski ustiga o'rnatilmaydi.
 
+## Google Play
+
+`npm run build:aab` → `mobile/dist/BilliardClub-<versiya>.aab` (Play Console'ga
+shu fayl yuklanadi; imzo yig'ishdan keyin `jarsigner` bilan tekshiriladi).
+To'liq qadamlar — `docs/GOOGLE-PLAY.md`.
+
+AAB user-agent'ga `BilliardClubStore/play` belgisini ham yozadi
+(`capacitor.config.ts`). Veb-ilova shu belgi bo'yicha Play qoidalariga
+moslashadi (`client/src/utils/appShell.ts` → `isPlayStoreBuild`):
+
+- **yangilanish faqat Google Play orqali** — saytdan APK yuklash banneri chiqmaydi
+  (Play ilovaning o'zini boshqa manbadan yangilashini taqiqlaydi);
+- **obuna ilova ichida sotilmaydi** — tariflar, narxlar, to'lov va kupon oynalari,
+  "tarifni oshirish" tugmalari yashirin; obuna holati (tarif, muddat, cheklovlar)
+  ko'rinadi.
+
+Saytdan tarqatiladigan APK da belgi yo'q — u avvalgidek ishlaydi.
+
 ## Ikonka va splash
 
 `node desktop/build/make-icons.mjs` — desktop, PWA va Android ikonkalari hamda
@@ -91,4 +110,5 @@ splash ekranlarni bitta brend belgisidan qayta chizadi (bog'liqliksiz).
 `.github/workflows/android.yml` — `mobile-v*` tegi yoki qo'lda ishga tushirilganda
 debug APK yig'adi va artefakt sifatida saqlaydi. Release imzosi uchun
 repozitoriy sirlariga `ANDROID_KEYSTORE_BASE64` va `ANDROID_KEYSTORE_PASSWORD`
-qo'shing — workflow ular bo'lsa imzolangan release APK yig'adi.
+qo'shing — workflow ular bo'lsa imzolangan release APK va Google Play uchun AAB
+(`billiard-club-aab` artefakti) yig'adi.

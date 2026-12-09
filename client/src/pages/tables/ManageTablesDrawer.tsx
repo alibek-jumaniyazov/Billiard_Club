@@ -24,6 +24,7 @@ import { EmptyState, MoneyText, StatusTag } from '../../components/ui';
 import { useCurrency } from '../../context/AppSettingsContext';
 import { TOKENS } from '../../theme/tokens';
 import type { BilliardTable } from '../../types';
+import { canPurchaseInApp } from '../../utils/appShell';
 import { moneyFormatter, moneyParser } from '../../utils/format';
 import { useEntitlements } from '../../hooks/useEntitlements';
 
@@ -187,7 +188,9 @@ const ManageTablesDrawer = ({
             {tableLimit !== null && (
               <div style={{ marginTop: 8, fontSize: 12, textAlign: 'center', color: atLimit ? TOKENS.color.gold.base : TOKENS.color.text.tertiary }}>
                 {t('tiers.limitReachedTitle', { label: t('tiers.limit_tables'), used: activeTables, max: tableLimit })}
-                {atLimit && <> · {t('tiers.limitReachedHint')}</>}
+                {atLimit && (
+                  <> · {t(canPurchaseInApp() ? 'tiers.limitReachedHint' : 'tiers.limitReachedHintStore')}</>
+                )}
               </div>
             )}
           </>

@@ -4,6 +4,7 @@ import { AndroidOutlined, CloudDownloadOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { publicApi } from '../../api';
 import type { AppReleaseInfo } from '../../types';
+import { isPlayStoreBuild } from '../../utils/appShell';
 import { androidShellVersion, isNewerVersion } from '../../utils/version';
 
 /** Banner yopilgan versiya — shu versiya uchun qayta chiqmaydi */
@@ -19,11 +20,13 @@ const DISMISS_KEY = 'nativeUpdateDismissed';
  * tizim brauzerida yuklaydi (MainActivity: DownloadListener).
  *
  * Oddiy brauzer va desktop dasturida HECH NARSA ko'rinmaydi (desktopning
- * o'z avto-yangilanishi bor).
+ * o'z avto-yangilanishi bor). Google Play'dan o'rnatilgan ilovada ham
+ * ko'rinmaydi: uni faqat Google Play yangilaydi (Play qoidasi — ilova o'zini
+ * boshqa manbadan yuklangan APK bilan yangilamaydi).
  */
 const NativeUpdateBanner = () => {
   const { t } = useTranslation();
-  const [current] = useState(androidShellVersion);
+  const [current] = useState(() => (isPlayStoreBuild() ? null : androidShellVersion()));
   const [latest, setLatest] = useState<AppReleaseInfo | null>(null);
   const [dismissed, setDismissed] = useState<string | null>(() => {
     try {

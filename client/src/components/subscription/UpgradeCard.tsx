@@ -6,6 +6,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useEntitlements, useTiersConfig } from '../../hooks/useEntitlements';
 import { FONT_FAMILY_DISPLAY, TOKENS } from '../../theme/tokens';
 import type { FeatureKey } from '../../types';
+import { canPurchaseInApp } from '../../utils/appShell';
 import { FEATURE_ORDER, minTierFor, tierName } from '../../utils/tiers';
 
 const { Text } = Typography;
@@ -15,6 +16,8 @@ const { gold, text } = TOKENS.color;
  * Tarifda yo'q bo'lim o'rnida: nima uchun yopiq, qaysi tarifda bor va o'sha
  * tarifga o'tsa yana nimalar ochiladi. Klub egasi — "Tarifni oshirish"
  * tugmasi, kassir/operator — egasiga murojaat qilish haqida izoh.
+ * Google Play ilovasida faqat holat: qaysi tarifga kirishi (xaridga undov,
+ * imkoniyatlar ro'yxati va tugma yo'q — Play to'lov qoidalari).
  */
 const UpgradeCard = ({ feature }: { feature: FeatureKey }) => {
   const { t, i18n } = useTranslation();
@@ -23,6 +26,7 @@ const UpgradeCard = ({ feature }: { feature: FeatureKey }) => {
   const { tier: currentTier, entitlements } = useEntitlements();
   const config = useTiersConfig();
   const lang = i18n.language;
+  const purchasesInApp = canPurchaseInApp();
 
   const required = config ? minTierFor(config, feature) : null;
   const requiredName = config && required ? tierName(config[required], lang) : '';
@@ -78,11 +82,21 @@ const UpgradeCard = ({ feature }: { feature: FeatureKey }) => {
         >
           {t('tiers.lockedTitle', { feature: t(`tiers.feature_${feature}`), tier: requiredName || '…' })}
         </h2>
-        <p style={{ margin: '0 auto 20px', maxWidth: 440, color: text.secondary, lineHeight: 1.6 }}>
-          {t('tiers.lockedDesc', { current: currentName || '—', tier: requiredName || '…' })}
+        <p
+          style={{
+            margin: `0 auto ${purchasesInApp ? 20 : 0}px`,
+            maxWidth: 440,
+            color: text.secondary,
+            lineHeight: 1.6,
+          }}
+        >
+          {t(purchasesInApp ? 'tiers.lockedDesc' : 'tiers.lockedDescStore', {
+            current: currentName || '—',
+            tier: requiredName || '…',
+          })}
         </p>
 
-        {perks.length > 0 && (
+        {purchasesInApp && perks.length > 0 && (
           <ul
             style={{
               listStyle: 'none',
@@ -103,7 +117,7 @@ const UpgradeCard = ({ feature }: { feature: FeatureKey }) => {
           </ul>
         )}
 
-        {hasRole('admin') ? (
+        {!purchasesInApp ? null : hasRole('admin') ? (
           <Button type="primary" size="large" icon={<CrownOutlined />} onClick={() => navigate('/subscription')}>
             {t('tiers.lockedCta')}
           </Button>

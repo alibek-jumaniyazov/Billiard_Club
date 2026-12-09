@@ -14,6 +14,7 @@ import { SUPPORT_TELEGRAM } from '../constants';
 import { useAppSettings } from '../context/AppSettingsContext';
 import { useAuth, type AuthResult } from '../context/AuthContext';
 import { useDocumentHead } from '../hooks/useDocumentHead';
+import { PRIVACY_PATH } from '../seo/site';
 import { isAppShell } from '../utils/appShell';
 import '../styles/auth.css';
 
@@ -169,7 +170,11 @@ const Login = () => {
         </section>
       </div>
 
-      <footer className="auth-site-footer">{t('login.siteFooter')}</footer>
+      {/* Maxfiylik siyosati — dastur ichida ham birinchi ekrandan ochiladi (Google Play) */}
+      <footer className="auth-site-footer">
+        <span>{t('login.siteFooter')}</span>
+        <Link to={PRIVACY_PATH}>{t('legal.privacyLink')}</Link>
+      </footer>
     </main>
   );
 };

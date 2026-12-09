@@ -7,7 +7,8 @@
     "sync": "cap sync android",
     "icons": "node ../desktop/build/make-icons.mjs",
     "build:apk": "node scripts/build-apk.mjs release",
-    "build:apk:debug": "node scripts/build-apk.mjs debug"
+    "build:apk:debug": "node scripts/build-apk.mjs debug",
+    "build:aab": "node scripts/build-apk.mjs bundle"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.0",

@@ -64,6 +64,9 @@ export default {
     lockedMenu: '{{tier}} tarifida',
     limitReachedTitle: '{{label}}: {{used}} / {{max}}',
     limitReachedHint: "Tarif cheklovi. Ko'proq kerak bo'lsa tarifni oshiring.",
+    // Google Play ilovasi: obuna ilova ichida sotilmaydi — xaridga undamaydigan matnlar
+    lockedDescStore: "Hozirgi tarifingiz: {{current}}. Bu bo'lim {{tier}} tarifiga kiradi.",
+    limitReachedHintStore: 'Joriy tarif cheklovi.',
     // Obuna sahifasi
     yourTier: 'Sizning tarifingiz',
     usage: 'Band',
@@ -160,6 +163,8 @@ export default {
     lockedMenu: 'в тарифе {{tier}}',
     limitReachedTitle: '{{label}}: {{used}} / {{max}}',
     limitReachedHint: 'Ограничение тарифа. Если нужно больше — повысьте тариф.',
+    lockedDescStore: 'Ваш тариф: {{current}}. Этот раздел входит в тариф {{tier}}.',
+    limitReachedHintStore: 'Ограничение текущего тарифа.',
     yourTier: 'Ваш тариф',
     usage: 'Занято',
     upgradeHint: 'При переходе на старший тариф оставшиеся дни продолжаются уже в новом тарифе.',

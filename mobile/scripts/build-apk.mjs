@@ -1,15 +1,22 @@
 /**
- * Android APK yig'ish — bitta buyruq:
- *   npm run build:apk          # imzolangan release APK (tarqatish uchun)
+ * Android ilovani yig'ish — bitta buyruq:
+ *   npm run build:apk          # imzolangan release APK (sayt orqali tarqatish uchun)
  *   npm run build:apk:debug    # debug APK (sinov uchun)
+ *   npm run build:aab          # imzolangan AAB — Google Play'ga yuklash uchun
  *
  * Nima qiladi:
  *  1. JDK 21 va Android SDK ni topadi: muhit o'zgaruvchilari (JAVA_HOME,
  *     ANDROID_HOME) yoki loyiha ichidagi runtime.local/android-toolchain/.
- *  2. Release uchun imzo kaliti bo'lmasa — bir marta yaratadi
+ *  2. Release/AAB uchun imzo kaliti bo'lmasa — bir marta yaratadi
  *     (android/keystore/*.jks + android/keystore.properties, git'ga kirmaydi).
  *  3. `cap sync android` — www va capacitor.config.ts ni nativ loyihaga ko'chiradi.
- *  4. Gradle bilan yig'adi va APK ni mobile/dist/ ga nom+versiya bilan qo'yadi.
+ *  4. Gradle bilan yig'adi va APK/AAB ni mobile/dist/ ga nom+versiya bilan qo'yadi.
+ *
+ * Tarqatish kanali user-agent'ga yoziladi (capacitor.config.ts): AAB da
+ * `BilliardClubStore/play` belgisi bor — veb-ilova Google Play versiyasida
+ * saytdan APK yangilash taklifini va obuna xaridini ko'rsatmaydi (Play
+ * qoidalari). Belgi faqat rejimga bog'liq: APK yig'ishda muhitda qolib ketgan
+ * BILLIARDCLUB_STORE ham hisobga olinmaydi.
  *
  * Boshqa server uchun: BILLIARDCLUB_URL=https://mening-serverim.uz npm run build:apk
  */
@@ -24,7 +31,10 @@ const MOBILE = resolve(HERE, '..');
 const ANDROID = join(MOBILE, 'android');
 const TOOLCHAIN = resolve(MOBILE, '..', 'runtime.local', 'android-toolchain');
 const isWin = process.platform === 'win32';
-const mode = process.argv[2] === 'debug' ? 'debug' : 'release';
+/** release — sayt uchun APK; debug — sinov APK; bundle — Google Play uchun AAB */
+const mode = ['debug', 'bundle'].includes(process.argv[2]) ? process.argv[2] : 'release';
+/** Imzolanadigan yig'ish (release APK va Play AAB) */
+const signed = mode !== 'debug';
 
 const log = (msg) => console.log(`› ${msg}`);
 
@@ -47,6 +57,10 @@ const env = {
   ANDROID_SDK_ROOT: androidHome,
   PATH: `${join(javaHome, 'bin')}${isWin ? ';' : ':'}${process.env.PATH}`,
 };
+// Tarqatish kanali FAQAT rejimdan olinadi (capacitor.config.ts o'qiydi):
+// AAB — Google Play, APK — sayt (/download)
+if (mode === 'bundle') env.BILLIARDCLUB_STORE = 'play';
+else delete env.BILLIARDCLUB_STORE;
 // Gradle SDK yo'lini local.properties dan o'qiydi (fayl git'ga kirmaydi)
 writeFileSync(join(ANDROID, 'local.properties'), `sdk.dir=${androidHome.replace(/\\/g, '/')}\n`);
 
@@ -60,7 +74,7 @@ const versionCode = major * 10000 + minor * 100 + patch;
 /* ------------------------------------------------------ Release imzo kaliti */
 
 const keystoreProps = join(ANDROID, 'keystore.properties');
-if (mode === 'release' && !existsSync(keystoreProps)) {
+if (signed && !existsSync(keystoreProps)) {
   log("Imzo kaliti yo'q — yangisi yaratilmoqda (bir marta)...");
   mkdirSync(join(ANDROID, 'keystore'), { recursive: true });
   const password = randomBytes(24).toString('base64url');
@@ -91,7 +105,7 @@ const npx = isWin ? 'npx.cmd' : 'npx';
 log('cap sync android...');
 execFileSync(npx, ['cap', 'sync', 'android'], { cwd: MOBILE, stdio: 'inherit', env, shell: isWin });
 
-const task = mode === 'release' ? 'assembleRelease' : 'assembleDebug';
+const task = { release: 'assembleRelease', debug: 'assembleDebug', bundle: 'bundleRelease' }[mode];
 log(`gradle ${task} (versiya ${version}, kod ${versionCode})...`);
 // To'liq yo'l: Windows cmd joriy papkadagi .bat ni nomi bilan topmaydi
 execFileSync(isWin ? `"${join(ANDROID, 'gradlew.bat')}"` : './gradlew', [
@@ -101,12 +115,35 @@ execFileSync(isWin ? `"${join(ANDROID, 'gradlew.bat')}"` : './gradlew', [
   '--no-daemon',
 ], { cwd: ANDROID, stdio: 'inherit', env, shell: isWin });
 
-const built = join(ANDROID, 'app', 'build', 'outputs', 'apk', mode, `app-${mode}.apk`);
-if (!existsSync(built)) throw new Error(`APK topilmadi: ${built}`);
+const kind = mode === 'bundle' ? 'AAB' : 'APK';
+const built = mode === 'bundle'
+  ? join(ANDROID, 'app', 'build', 'outputs', 'bundle', 'release', 'app-release.aab')
+  : join(ANDROID, 'app', 'build', 'outputs', 'apk', mode, `app-${mode}.apk`);
+if (!existsSync(built)) throw new Error(`${kind} topilmadi: ${built}`);
+
+// Google Play imzosiz AAB ni qabul qilmaydi — yuklashdan oldin shu yerda
+// tekshiriladi (javob matni inglizcha bo'lsin: JDK tarjimalari bor)
+if (mode === 'bundle') {
+  const verify = execFileSync(
+    join(javaHome, 'bin', isWin ? 'jarsigner.exe' : 'jarsigner'),
+    ['-J-Duser.language=en', '-verify', built],
+    { env, encoding: 'utf8' },
+  );
+  if (!/jar verified/i.test(verify)) {
+    throw new Error(`AAB imzolanmagan: ${built} — android/keystore.properties ni tekshiring.`);
+  }
+}
 
 mkdirSync(join(MOBILE, 'dist'), { recursive: true });
-const target = join(MOBILE, 'dist', `BilliardClub-${version}${mode === 'debug' ? '-debug' : ''}.apk`);
+const fileName = mode === 'bundle'
+  ? `BilliardClub-${version}.aab`
+  : `BilliardClub-${version}${mode === 'debug' ? '-debug' : ''}.apk`;
+const target = join(MOBILE, 'dist', fileName);
 copyFileSync(built, target);
 const sha256 = createHash('sha256').update(readFileSync(target)).digest('hex');
 log(`Tayyor: ${target}`);
 log(`Hajmi: ${(statSync(target).size / 1024 / 1024).toFixed(1)} MB · SHA-256: ${sha256}`);
+if (mode === 'bundle') {
+  log(`Google Play Console → reliz yaratish → shu AAB ni yuklang (versiya kodi ${versionCode}).`);
+  log("Keyingi yuklashda mobile/package.json versiyasini oshiring — Play bir xil kodni qabul qilmaydi.");
+}

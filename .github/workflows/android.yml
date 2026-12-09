@@ -1,7 +1,8 @@
 # Billiard Club — Android APK (bulutda yig'ish).
 #
 # `mobile-v*` tegi push qilinganda yoki qo'lda (Actions → Run workflow) ishga tushadi.
-# Repozitoriy sirlari bo'lsa — imzolangan RELEASE APK, bo'lmasa — DEBUG APK.
+# Repozitoriy sirlari bo'lsa — imzolangan RELEASE APK va Google Play uchun AAB,
+# bo'lmasa — faqat DEBUG APK.
 #   ANDROID_KEYSTORE_BASE64   — base64 bilan kodlangan .jks fayl
 #   ANDROID_KEYSTORE_PASSWORD — kalit paroli (store va key bir xil)
 name: Android APK
@@ -47,4 +48,15 @@ jobs:
         with:
           name: billiard-club-apk
           path: mobile/dist/*.apk
+          if-no-files-found: error
+      # Google Play faqat imzolangan AAB qabul qiladi — kalit bo'lsagina yig'iladi
+      - name: Build AAB (Google Play)
+        if: env.HAS_KEYSTORE == 'true'
+        working-directory: mobile
+        run: npm run build:aab
+      - uses: actions/upload-artifact@v4
+        if: env.HAS_KEYSTORE == 'true'
+        with:
+          name: billiard-club-aab
+          path: mobile/dist/*.aab
           if-no-files-found: error

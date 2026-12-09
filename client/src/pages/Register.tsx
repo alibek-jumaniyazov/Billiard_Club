@@ -12,6 +12,7 @@ import { SUPPORT_TELEGRAM } from '../constants';
 import { useAppSettings } from '../context/AppSettingsContext';
 import { useAuth } from '../context/AuthContext';
 import { useDocumentHead } from '../hooks/useDocumentHead';
+import { PRIVACY_PATH } from '../seo/site';
 import { useTrialVerification } from '../hooks/useTrialVerification';
 import '../styles/auth.css';
 
@@ -272,6 +273,14 @@ const Register = () => {
                   <Button key="submit-registration" className="auth-primary" type="primary" htmlType="submit" loading={loading} disabled={!trial.proof}>{t('register.submit')}<ArrowRightOutlined /></Button>
                 )}
               </div>
+            )}
+            {/* Rozilik — yakuniy qadamda; siyosat yangi oynada (to'ldirilgan shakl yo'qolmasin) */}
+            {step === 2 && (
+              <p className="auth-consent">
+                {t('legal.consentBefore')}
+                <Link to={PRIVACY_PATH} target="_blank" rel="noopener noreferrer">{t('legal.consentLink')}</Link>
+                {t('legal.consentAfter')}
+              </p>
             )}
           </Form>
           <footer className="auth-panel-footer">{t('register.haveAccount')} <Link to="/login">{t('register.loginLink')}</Link></footer>

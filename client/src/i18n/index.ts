@@ -35,6 +35,7 @@ import billiard from './pages/billiard';
 import tiers from './pages/tiers';
 import lights from './pages/lights';
 import telegram from './pages/telegram';
+import legal from './pages/legal';
 
 export type Lang = 'uz' | 'ru';
 
@@ -75,6 +76,7 @@ const pages: Record<string, PageDict> = {
   tiers,
   lights,
   telegram,
+  legal,
 };
 
 const buildLocale = (lang: Lang): Record<string, string> => {

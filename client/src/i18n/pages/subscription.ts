@@ -19,6 +19,10 @@ export default {
     activePlan: 'Joriy tarif',
     trialPlan: 'Sinov davri',
     expiredNote: "Obuna muddati tugagan — quyidagi tariflardan birini tanlab uzaytiring.",
+    // Google Play ilovasi: tariflar va to'lovlar ko'rsatilmaydi, faqat holat
+    pageSubtitleStore: 'Tarif va obuna holati',
+    expiredNoteStore: 'Obuna muddati tugagan.',
+    storeNote: "Bu ilovada obuna sotib olinmaydi va to'lov qilinmaydi.",
     statusLoadError: "Obuna holatini yuklab bo'lmadi",
     retry: 'Qayta urinish',
 
@@ -91,6 +95,9 @@ export default {
     activePlan: 'Текущий тариф',
     trialPlan: 'Пробный период',
     expiredNote: 'Срок подписки истёк — выберите один из тарифов ниже, чтобы продлить.',
+    pageSubtitleStore: 'Тариф и статус подписки',
+    expiredNoteStore: 'Срок подписки истёк.',
+    storeNote: 'В этом приложении подписку нельзя оформить или оплатить.',
     statusLoadError: 'Не удалось загрузить статус подписки',
     retry: 'Повторить',
 

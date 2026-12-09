@@ -63,8 +63,19 @@ export const DEFAULT_TRIAL_DAYS = 7;
  */
 export const DOWNLOAD_PATH = '/download/';
 
+/**
+ * Huquqiy sahifalar — ular ham oldindan yig'ilgan katalog (`privacy/index.html`),
+ * shuning uchun oxirida `/`. Google Play Console'ga aynan shu manzillar yoziladi:
+ * maxfiylik siyosati va hisobni o'chirish so'rovi (Data safety → Delete account URL).
+ */
+export const PRIVACY_PATH = '/privacy/';
+export const ACCOUNT_DELETION_PATH = '/account-deletion/';
+
+/** Oxirida `/` bilan beriladigan (oldindan yig'ilgan katalog) sahifalar */
+const DIRECTORY_PATHS = [DOWNLOAD_PATH, PRIVACY_PATH, ACCOUNT_DELETION_PATH];
+
 /** Qidiruv tizimlari indekslaydigan sahifalar; qolganlari (ish joyi, admin) — noindex */
-const PUBLIC_PATHS = new Set(['/', '/ru', '/download', '/register', '/login']);
+const PUBLIC_PATHS = new Set(['/', '/ru', '/download', '/register', '/login', '/privacy', '/account-deletion']);
 
 const normalize = (pathname: string): string => pathname.replace(/\/+$/, '') || '/';
 
@@ -84,5 +95,5 @@ export const absoluteUrl = (path: string): string => `${SITE_ORIGIN}${path.start
 export const canonicalPath = (pathname: string, lang: SeoLang): string => {
   if (isLandingPath(pathname)) return LANDING_PATH[lang];
   const p = normalize(pathname);
-  return p === '/download' ? DOWNLOAD_PATH : p;
+  return DIRECTORY_PATHS.find((dir) => normalize(dir) === p) ?? p;
 };

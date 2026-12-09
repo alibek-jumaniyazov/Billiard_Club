@@ -13,6 +13,15 @@ describe('SEO manzillari', () => {
     expect(canonicalPath('/download', 'uz')).toBe('/download/');
   });
 
+  it("huquqiy sahifalar (Google Play uchun) — oxirida '/' bilan, indekslanadi", () => {
+    expect(canonicalPath('/privacy', 'uz')).toBe('/privacy/');
+    expect(canonicalPath('/privacy/', 'ru')).toBe('/privacy/');
+    expect(canonicalPath('/account-deletion', 'ru')).toBe('/account-deletion/');
+    expect(isPublicPath('/privacy/')).toBe(true);
+    expect(isPublicPath('/account-deletion')).toBe(true);
+    expect(canonicalPath('/profile', 'uz')).toBe('/profile');
+  });
+
   it('til manzildan aniqlanadi', () => {
     expect(langFromPath('/ru/')).toBe('ru');
     expect(langFromPath('/ru')).toBe('ru');

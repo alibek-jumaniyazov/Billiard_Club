@@ -23,6 +23,17 @@ const { version: APP_VERSION } = JSON.parse(readFileSync(join(__dirname, 'packag
   version: string;
 };
 
+/**
+ * Tarqatish kanali. Google Play uchun yig'ilgan AAB (`npm run build:aab`,
+ * scripts/build-apk.mjs `BILLIARDCLUB_STORE=play` beradi) user-agent'ga
+ * `BilliardClubStore/play` qo'shadi. Veb-ilova (client/src/utils/appShell.ts)
+ * shu belgidan Play qoidalariga moslashadi:
+ *  - ilova Google Play orqali yangilanadi — saytdan APK yangilash taklifi yo'q;
+ *  - obuna (raqamli xizmat) ilova ichida sotilmaydi — tarif/to'lov oynalari yo'q.
+ * Saytdan tarqatiladigan APK da belgi yo'q — u avvalgidek ishlaydi.
+ */
+const STORE_TAG = process.env.BILLIARDCLUB_STORE === 'play' ? ' BilliardClubStore/play' : '';
+
 const config: CapacitorConfig = {
   appId: 'uz.billiardclub.app',
   appName: 'Billiard Club',
@@ -42,7 +53,7 @@ const config: CapacitorConfig = {
   android: {
     backgroundColor: '#090c0b',
     allowMixedContent: false,
-    appendUserAgent: `BilliardClubAndroid/${APP_VERSION}`,
+    appendUserAgent: `BilliardClubAndroid/${APP_VERSION}${STORE_TAG}`,
   },
 };
 

@@ -3,12 +3,16 @@ import { cspViolations } from './src/seo/csp';
 import landingText from './src/i18n/pages/landing';
 import downloadText from './src/i18n/pages/download';
 import tiersText from './src/i18n/pages/tiers';
+import legalText from './src/i18n/pages/legal';
+import { LEGAL_DOCS, LEGAL_PATH, LEGAL_UPDATED, legalDateLabel, parseInline, type LegalDocKey } from './src/legal/content';
 import {
+  ACCOUNT_DELETION_PATH,
   CONTACT,
   DEFAULT_TRIAL_DAYS,
   DOWNLOAD_PATH,
   LANDING_PATH,
   OG_IMAGE,
+  PRIVACY_PATH,
   SITE_ALT_NAMES,
   SEARCH_VERIFICATION,
   SITE_NAME,
@@ -39,6 +43,8 @@ import {
  *   dist/index.html            — o'zbekcha landing (barcha ilova sahifalari ham shu qobiqdan ochiladi)
  *   dist/ru/index.html         — ruscha landing (/ru/)
  *   dist/download/index.html   — dasturni yuklab olish sahifasi
+ *   dist/privacy/index.html    — maxfiylik siyosati (uz + ru, Google Play shu manzilni tekshiradi)
+ *   dist/account-deletion/index.html — hisobni o'chirish tartibi (uz + ru)
  *   dist/sitemap.xml           — hreflang bilan
  *
  * Har birida: <title>, description, canonical, hreflang, Open Graph/Twitter,
@@ -56,6 +62,7 @@ type Dict = Record<string, string>;
 const LANDING = landingText as unknown as Record<SeoLang, Dict>;
 const DOWNLOAD = downloadText as unknown as Record<SeoLang, Dict>;
 const TIERS = tiersText as unknown as Record<SeoLang, Dict>;
+const LEGAL = legalText as unknown as Record<SeoLang, Dict>;
 
 const HEAD_START = '<!--seo:head-->';
 const HEAD_END = '<!--/seo:head-->';
@@ -270,7 +277,51 @@ ${tierBlocks}
 ${faq.map((x) => `<h3>${esc(x.q)}</h3><p>${esc(x.a)}</p>`).join('\n')}</section>
 ${contactBlock(lang)}
 </main>
-<footer><p>${f('footerTagline')}</p></footer>
+<footer><p>${f('footerTagline')}</p><p><a href="${PRIVACY_PATH}">${esc(fill(LEGAL[lang].privacyLink))}</a> · <a href="${ACCOUNT_DELETION_PATH}">${esc(fill(LEGAL[lang].deletionLink))}</a></p></footer>
+</div>`;
+};
+
+/** **qalin** va [havola](manzil) → HTML (huquqiy matn: src/legal/content.ts) */
+const inlineHtml = (source: string): string =>
+  parseInline(source)
+    .map((part) =>
+      part.kind === 'bold'
+        ? `<strong>${esc(part.text)}</strong>`
+        : part.kind === 'link'
+          ? `<a href="${esc(part.href)}">${esc(part.text)}</a>`
+          : esc(part.text),
+    )
+    .join('');
+
+/** Bitta tildagi hujjat; ruscha bo'lim id lari `ru-` bilan (bir sahifada ikkala til) */
+const legalDocHtml = (key: LegalDocKey, lang: SeoLang): string => {
+  const doc = LEGAL_DOCS[key][lang];
+  const paras = (lines?: string[]) => (lines ?? []).map((line) => `<p>${inlineHtml(line)}</p>`).join('');
+  const block = (tag: 'ul' | 'ol', lines?: string[]) =>
+    lines?.length ? `<${tag}>${lines.map((line) => `<li>${inlineHtml(line)}</li>`).join('')}</${tag}>` : '';
+  const sections = doc.sections
+    .map(
+      (s) =>
+        `<section id="${lang === 'uz' ? s.id : `ru-${s.id}`}"><h2>${esc(s.title)}</h2>${paras(s.paragraphs)}${block('ul', s.items)}${block('ol', s.steps)}${paras(s.after)}</section>`,
+    )
+    .join('\n');
+  return `<article lang="${lang}"><h1>${esc(doc.title)}</h1>
+<p>${esc(tr(LEGAL[lang].updated, { date: legalDateLabel(lang) }))}</p>
+${paras(doc.intro)}
+${sections}
+</article>`;
+};
+
+const legalBody = (key: LegalDocKey): string => {
+  const other: LegalDocKey = key === 'privacy' ? 'deletion' : 'privacy';
+  const label = (lang: SeoLang) => esc(fill(LEGAL[lang][other === 'privacy' ? 'privacyLink' : 'deletionLink']));
+  return `<div id="seo-static" lang="uz">
+<header><p><a href="${LANDING_PATH.uz}">${SITE_NAME}</a></p></header>
+<main>
+${legalDocHtml(key, 'uz')}
+${legalDocHtml(key, 'ru')}
+<p><a href="${LEGAL_PATH[other]}">${label('uz')}</a> · <a href="${LEGAL_PATH[other]}" lang="ru">${label('ru')}</a></p>
+</main>
 </div>`;
 };
 
@@ -332,7 +383,47 @@ const downloadPage = (): Page => {
   };
 };
 
-export const SEO_PAGES = (): Page[] => [landingPage('uz'), landingPage('ru'), downloadPage()];
+/** Maxfiylik siyosati / hisobni o'chirish — bitta manzil, ikkala til (o'zbekcha birinchi) */
+const legalPage = (key: LegalDocKey): Page => {
+  const path = LEGAL_PATH[key];
+  const url = absoluteUrl(path);
+  const title = fill(LEGAL.uz[key === 'privacy' ? 'privacyMetaTitle' : 'deletionMetaTitle']);
+  const description = fill(LEGAL_DOCS[key].uz.description);
+  return {
+    file: `${path.replace(/^\/+|\/+$/g, '')}/index.html`,
+    lang: 'uz',
+    path,
+    title,
+    description,
+    keywords: [SITE_NAME, LEGAL_DOCS[key].uz.title, LEGAL_DOCS[key].ru.title].join(', '),
+    image: OG_IMAGE.uz,
+    imageAlt: fill(LANDING.uz.ogImageAlt),
+    alternates: false,
+    jsonLd: [
+      organization(),
+      {
+        '@type': 'WebPage',
+        '@id': url,
+        url,
+        name: title,
+        description,
+        inLanguage: ['uz', 'ru'],
+        dateModified: LEGAL_UPDATED,
+        isPartOf: { '@id': `${SITE_ORIGIN}/#website` },
+        publisher: { '@id': ORG_ID },
+      },
+    ],
+    body: legalBody(key),
+  };
+};
+
+export const SEO_PAGES = (): Page[] => [
+  landingPage('uz'),
+  landingPage('ru'),
+  downloadPage(),
+  legalPage('privacy'),
+  legalPage('deletion'),
+];
 
 /* ----------------------------------------------------------- HTML */
 
@@ -428,6 +519,8 @@ ${[
   url(DOWNLOAD_PATH, '0.8'),
   url('/register', '0.7'),
   url('/login', '0.3'),
+  url(PRIVACY_PATH, '0.3'),
+  url(ACCOUNT_DELETION_PATH, '0.3'),
 ].join('\n')}
 </urlset>
 `;

@@ -20,11 +20,13 @@ import {
   MobileOutlined,
   ReloadOutlined,
   SafetyOutlined,
+  UserDeleteOutlined,
   UserOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
 import { authApi, errorMessage } from '../api';
 import { tokenStore } from '../api/client';
 import {
@@ -35,6 +37,7 @@ import {
 } from '../components/ui';
 import { ROLE_COLORS, ROLE_TAG_COLORS } from '../constants';
 import { useAuth } from '../context/AuthContext';
+import { ACCOUNT_DELETION_PATH, PRIVACY_PATH } from '../seo/site';
 import { TOKENS } from '../theme/tokens';
 import type { AuthDeviceSession, ChangePasswordPayload } from '../types';
 
@@ -82,6 +85,7 @@ const isMobileUA = (ua: string | null): boolean => !!ua && /Mobile|Android|iPhon
  */
 const Profile = () => {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const { user, club } = useAuth();
   const { message } = App.useApp();
   const [form] = Form.useForm<PasswordForm>();
@@ -448,6 +452,23 @@ const Profile = () => {
                 }}
               />
             )}
+          </Card>
+        </Col>
+
+        {/* Maxfiylik va hisob — ilova ichidan hisobni o'chirish yo'li (Google Play talabi) */}
+        <Col span={24}>
+          <Card title={t('legal.profileTitle')}>
+            <Text type="secondary" style={{ fontSize: 13, display: 'block', marginBottom: 14 }}>
+              {t('legal.profileDesc')}
+            </Text>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              <Button icon={<SafetyOutlined />} onClick={() => navigate(PRIVACY_PATH)}>
+                {t('legal.privacyLink')}
+              </Button>
+              <Button danger icon={<UserDeleteOutlined />} onClick={() => navigate(ACCOUNT_DELETION_PATH)}>
+                {t('legal.deletionLink')}
+              </Button>
+            </div>
           </Card>
         </Col>
       </Row>

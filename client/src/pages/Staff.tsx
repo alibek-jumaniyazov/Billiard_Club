@@ -45,6 +45,7 @@ import { ROLE_COLORS, ROLE_TAG_COLORS } from '../constants';
 import { useAuth } from '../context/AuthContext';
 import { TOKENS } from '../theme/tokens';
 import type { User, UserRole } from '../types';
+import { canPurchaseInApp } from '../utils/appShell';
 import { isFormValidationError } from '../utils/formErrors';
 import { useEntitlements, useTiersConfig } from '../hooks/useEntitlements';
 import { minTierFor, tierName } from '../utils/tiers';
@@ -78,6 +79,8 @@ const emptyCounts = (): Record<UserRole, number> => ({
 const Staff = () => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  // Google Play ilovasida obuna sotilmaydi — "tarifni oshirish" undovi yo'q
+  const purchasesInApp = canPurchaseInApp();
   const { message } = App.useApp();
   const { user: currentUser } = useAuth();
 
@@ -346,7 +349,7 @@ const Staff = () => {
                 !canAddStaff
                   ? t('tiers.staffLocked', { tier: staffTierName })
                   : staffLimit !== null && activeAccounts !== null
-                    ? `${t('tiers.limitReachedTitle', { label: t('tiers.limit_staff'), used: activeAccounts, max: staffLimit })}${atStaffLimit ? ` · ${t('tiers.limitReachedHint')}` : ''}`
+                    ? `${t('tiers.limitReachedTitle', { label: t('tiers.limit_staff'), used: activeAccounts, max: staffLimit })}${atStaffLimit ? ` · ${t(purchasesInApp ? 'tiers.limitReachedHint' : 'tiers.limitReachedHintStore')}` : ''}`
                     : undefined
               }
             >
@@ -407,9 +410,11 @@ const Staff = () => {
           message={t('tiers.staffLocked', { tier: staffTierName })}
           description={t('tiers.staffLockedHint')}
           action={
-            <Button size="small" type="primary" onClick={() => navigate('/subscription')}>
-              {t('tiers.lockedCta')}
-            </Button>
+            purchasesInApp ? (
+              <Button size="small" type="primary" onClick={() => navigate('/subscription')}>
+                {t('tiers.lockedCta')}
+              </Button>
+            ) : undefined
           }
         />
       )}
