@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { memo, useEffect, useId, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { App, Button, Dropdown, Tooltip } from 'antd';
 import {
   BellOutlined, BulbFilled, BulbOutlined, CalendarOutlined, CaretRightOutlined, ClockCircleOutlined, CloseCircleOutlined,
@@ -12,6 +12,7 @@ import { useCurrency } from '../../context/AppSettingsContext';
 import { TOKENS } from '../../theme/tokens';
 import type { BilliardTable, Session, SessionPlanPayload } from '../../types';
 import { formatClock, formatElapsed, formatNumber } from '../../utils/format';
+import '../../styles/pool-table.css';
 import {
   round2, sessionChargeAmount, sessionElapsedMs, sessionLimitLeftMs, timingAt, type SegmentLike,
 } from '../../utils/session';
@@ -195,6 +196,79 @@ export interface TableCardProps {
   /** Summa limitini qo'yish/o'zgartirish oynasini ochish */
   onLimitEdit?: (table: BilliardTable) => void;
 }
+
+/*
+ * STOL CHIZMASI (styles/pool-table.css). Faqat bezak — ekran o'quvchilardan yashirin.
+ *  PoolFrame    — 4 ta yog'och bort (burchakda 45° ulangan), sadaf nishonlar,
+ *                 6 ta luza (latun quyma + chuqurlik)
+ *  PoolCushions — mato chetidagi rezina bortlar, luzalar oldida qiya "jag'lar"
+ *  PoolRack     — bo'sh stolda terilgan piramida (rus billiardi): 15 ta shar
+ */
+const PoolFrame = memo(() => (
+  <span className="pool-card__frame" aria-hidden>
+    <i className="pool-rail is-top" />
+    <i className="pool-rail is-bottom" />
+    <i className="pool-rail is-left" />
+    <i className="pool-rail is-right" />
+    <i className="pool-sights is-long" />
+    <i className="pool-sights is-short" />
+    <i className="pool-pocket is-tl" />
+    <i className="pool-pocket is-tm" />
+    <i className="pool-pocket is-tr" />
+    <i className="pool-pocket is-bl" />
+    <i className="pool-pocket is-bm" />
+    <i className="pool-pocket is-br" />
+  </span>
+));
+PoolFrame.displayName = 'PoolFrame';
+
+const PoolCushions = memo(() => (
+  <span className="pool-card__cushions" aria-hidden>
+    <i className="is-t1" />
+    <i className="is-t2" />
+    <i className="is-b1" />
+    <i className="is-b2" />
+    <i className="is-l" />
+    <i className="is-r" />
+  </span>
+));
+PoolCushions.displayName = 'PoolCushions';
+
+/** Piramida: uchi bosh tomonga qaragan, belgida (spot) turadi; yonida biton */
+const RACK_R = 3.7;
+const RACK_STEP = RACK_R * 2 + 0.35;
+const RACK_BALLS = Array.from({ length: 5 }, (_, col) =>
+  Array.from({ length: col + 1 }, (_, i) => ({
+    x: RACK_R + col * RACK_STEP * 0.866,
+    y: 20 + (i - col / 2) * RACK_STEP,
+  }))).flat();
+const PoolRack = memo(() => {
+  // Har bir kartada o'z gradient id si (bir sahifada o'nlab stol bo'ladi)
+  const gradientId = `pool-ball-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  return (
+    <>
+      <span className="pool-card__cue" aria-hidden />
+      <svg className="pool-card__rack" viewBox="0 0 36 40" width="36" height="40" aria-hidden focusable="false">
+        <defs>
+          <radialGradient id={gradientId} cx="38%" cy="32%" r="70%">
+            <stop offset="0" stopColor="#fffdf6" />
+            <stop offset=".38" stopColor="#f2e9d4" />
+            <stop offset=".78" stopColor="#cbbd9c" />
+            <stop offset="1" stopColor="#8c7c5e" />
+          </radialGradient>
+        </defs>
+        {RACK_BALLS.map((b, i) => (
+          <g key={i}>
+            <circle cx={b.x + 0.7} cy={b.y + 1.1} r={RACK_R + 0.2} fill="rgba(0,0,0,.38)" />
+            <circle cx={b.x} cy={b.y} r={RACK_R} fill={`url(#${gradientId})`} />
+            <circle cx={b.x - 1.2} cy={b.y - 1.3} r={0.85} fill="#fff" opacity={0.9} />
+          </g>
+        ))}
+      </svg>
+    </>
+  );
+});
+PoolRack.displayName = 'PoolRack';
 
 const TableCard = memo(({
   variant = 'card', table, focused, session, segments, offsetMs, online, lightLocal, pending, lightPending, canCheckout,
@@ -428,16 +502,17 @@ const TableCard = memo(({
   }
 
   /*
-   * KARTA = HAQIQIY BILLIARD STOLI (yuqoridan ko'rinish): yong'oq yog'och bort,
-   * olmos nishonlar, 6 ta luza va mato. Mato yorug'ligi chiroq holatini
-   * takrorlaydi: band — chiroq yoqilgan (yorqin mato), bo'sh — o'chiq (xira).
-   * Stol raqami billiard shari: bo'sh — oq (biton), o'yinda — sariq, pauza — to'q sariq.
+   * KARTA = HAQIQIY BILLIARD STOLI (yuqoridan ko'rinish): yong'oq yog'och bortlar,
+   * sadaf nishonlar, latun quymali 6 ta luza, rezina bortlar va mato. Mato yorug'ligi
+   * chiroq holatini takrorlaydi: band — tepadagi chiroqlar yoniq (iliq nur), bo'sh —
+   * o'chiq (xira, ustida piramida terilgan). Stol raqami billiard shari: bo'sh — oq,
+   * o'yinda — sariq, pauza — to'q sariq.
    */
   return (
     <div id={`workspace-table-${table.id}`} tabIndex={focused ? -1 : undefined}
       className={`pool-card ${stateClass}${focused ? ' is-focused' : ''}`}>
       <div className="pool-card__table">
-        <span className="pool-card__pockets" aria-hidden />
+        <PoolFrame />
         {/* Bo'sh stol matosi bosiladi — "stolga bosing, o'yin boshlanadi" */}
         <div className="pool-card__felt"
           {...(!isBusy ? {
@@ -447,6 +522,8 @@ const TableCard = memo(({
               if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onStart(table); }
             },
           } : {})}>
+          <PoolCushions />
+          {!isBusy && <PoolRack />}
           <div className="pool-card__top">
             <span className="pool-ball" aria-label={`${t('common.table')} ${table.number}`}>{table.number}</span>
             <div className="pool-card__title">

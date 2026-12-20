@@ -55,39 +55,12 @@ button.tables-overview__metric:hover { background: var(--bg2); }
    emas, panelning o'z kengligiga qarab tanlanadi (landing demo oynasida ham to'g'ri) */
 .tables-board-grid--comfortable { grid-template-columns: repeat(auto-fill, minmax(min(100%, max(300px, (100% - 3 * 16px) / 4)), 1fr)); }
 /* ================= Haqiqiy billiard stoli kartasi (yuqoridan ko'rinish) =================
-   Bort — yong'oq yog'och (tola chiziqlari bilan), olmos nishonlar, 6 luza, mato.
-   Mato yorug'ligi chiroq holati: band — yoqilgan, bo'sh — o'chiq, pauza — xira. */
+   Bu yerda faqat tuzilish. Stolning ko'rinishi (yog'och bortlar, sadaf nishonlar,
+   latun quymali luzalar, rezina bortlar, mato, chiroq nuri) — pool-table.css
+   (TableCard.tsx bilan birga yuklanadi). */
 .pool-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; height: 100%; border-radius: 18px; container-type: inline-size; }
-.pool-card__table { position: relative; padding: 11px; border-radius: 18px; flex: 1; display: flex;
-  background:
-    linear-gradient(90deg, rgba(0, 0, 0, .28), transparent 10%, transparent 90%, rgba(0, 0, 0, .28)),
-    repeating-linear-gradient(97deg, rgba(255, 255, 255, .028) 0 2px, transparent 2px 11px),
-    linear-gradient(160deg, var(--wood-light) 0%, var(--wood) 42%, var(--wood-dark) 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -2px 0 rgba(0, 0, 0, .4), 0 10px 26px rgba(0, 0, 0, .42);
-  transition: box-shadow .3s ease; }
-/* Olmos nishonlar — uzun bortlarda */
-.pool-card__table::before, .pool-card__table::after { content: ''; position: absolute; left: 5%; right: 5%; height: 4px; pointer-events: none;
-  background: radial-gradient(circle, rgba(242, 237, 225, .7) 0 1.3px, transparent 1.7px) 0 50% / 12.5% 100% repeat-x; }
-.pool-card__table::before { top: 3.5px; }
-.pool-card__table::after { bottom: 3.5px; }
-/* 6 ta luza: burchaklar va uzun bortlar o'rtasi */
-.pool-card__pockets { position: absolute; inset: 7px; z-index: 2; pointer-events: none;
-  --pocket: radial-gradient(circle, #040504 0 6.5px, rgba(0, 0, 0, .55) 8px, transparent 9.5px);
-  background:
-    radial-gradient(circle at 0 0, #040504 0 7px, rgba(0, 0, 0, .55) 8.5px, transparent 10px),
-    radial-gradient(circle at 50% 0, #040504 0 6px, rgba(0, 0, 0, .55) 7.5px, transparent 9px),
-    radial-gradient(circle at 100% 0, #040504 0 7px, rgba(0, 0, 0, .55) 8.5px, transparent 10px),
-    radial-gradient(circle at 0 100%, #040504 0 7px, rgba(0, 0, 0, .55) 8.5px, transparent 10px),
-    radial-gradient(circle at 50% 100%, #040504 0 6px, rgba(0, 0, 0, .55) 7.5px, transparent 9px),
-    radial-gradient(circle at 100% 100%, #040504 0 7px, rgba(0, 0, 0, .55) 8.5px, transparent 10px); }
-/* Mato: chiroq dog'i + mato donadorligi + bort soyasi */
-.pool-card__felt { position: relative; z-index: 1; flex: 1; min-width: 0; min-height: 172px; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 13px; border-radius: 7px;
-  background:
-    radial-gradient(ellipse 85% 75% at 50% 38%, rgba(255, 255, 255, .08), transparent 72%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.09'/%3E%3C/svg%3E"),
-    linear-gradient(180deg, #23784e, #175a3a);
-  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .22), inset 0 0 26px rgba(0, 0, 0, .38);
-  transition: filter .45s ease; }
+.pool-card__table { position: relative; flex: 1; display: flex; }
+.pool-card__felt { position: relative; z-index: 1; flex: 1; min-width: 0; display: flex; flex-direction: column; }
 /* Chiroq: bo'sh stolda o'chiq, pauzada xira, o'yinda yoqilgan (yuqoridan nur).
    Qorong'ilik MATO ustidagi alohida qatlam (::after, --felt-dim) — avval filter
    butun matoga berilardi va ustidagi yozuvlar ham xiralashib o'qilmay qolardi. */
@@ -96,11 +69,8 @@ button.tables-overview__metric:hover { background: var(--bg2); }
   background: radial-gradient(ellipse 95% 90% at 50% 45%, rgba(2, 14, 8, calc(var(--felt-dim) * .75)), rgba(2, 10, 6, var(--felt-dim)) 100%);
   transition: background .45s ease; }
 .pool-card__felt > * { position: relative; z-index: 1; }
-.pool-card.is-free .pool-card__felt { --felt-dim: .42; }
+.pool-card.is-free .pool-card__felt { --felt-dim: .34; }
 .pool-card.is-paused .pool-card__felt { --felt-dim: .26; }
-.pool-card.is-busy .pool-card__felt::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  background: radial-gradient(ellipse 75% 95% at 50% -12%, rgba(255, 238, 190, .16), transparent 62%); }
-.pool-card.is-busy .pool-card__table { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -2px 0 rgba(0, 0, 0, .4), 0 0 0 1px var(--gold-line), 0 14px 32px rgba(0, 0, 0, .5); }
 .pool-card.is-focused .pool-card__table { outline: 2px solid var(--gold); outline-offset: 3px; }
 .pool-card.is-focused { scroll-margin-top: 95px; }
 .pool-card:focus-visible { outline: none; }

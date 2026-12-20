@@ -938,16 +938,11 @@ html .tables-filter span {
   background: var(--lg-fill);
 }
 
-/* ================= Stol kartasi — tinch, qimmatbaho billiard stoli =================
-   Lakli yong'oq bort, chiroq yoritgan mato. Mato ustida bitta "tutunli shisha"
-   panel (taymer va summa yoki bo'sh stol holati) — ortiqcha ramka, chiziq va
-   bezak yo'q. Chiroq o'chiq stolda mato xiralashadi, yozuvlar esa doim aniq
-   (tables-workspace.css: --felt-dim qatlami). */
-@property --felt-dim {
-  syntax: '<number>';
-  inherits: true;
-  initial-value: 0;
-}
+/* ================= Stol kartasi — mato ustidagi yozuvlar va tugmalar =================
+   Stolning o'zi (bortlar, luzalar, rezina bortlar, mato, chiroq nuri) —
+   styles/pool-table.css (TableCard bilan birga yuklanadi, landing demosida ham).
+   Bu yerda: mato ustida bitta "tutunli shisha" panel (taymer va summa yoki bo'sh
+   stol holati), holat belgisi va amallar qatori. */
 html .pool-card {
   gap: var(--ui-space-3);
   transition: transform 0.5s var(--ease-spring);
@@ -956,40 +951,6 @@ html .pool-card {
   html .pool-card:hover {
     transform: translateY(-2px);
   }
-}
-html .pool-card__table {
-  padding: 10px;
-  border-radius: 22px;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.16), transparent 22%, transparent 80%, rgba(0, 0, 0, 0.2)),
-    linear-gradient(160deg, var(--wood-light, #7a5030) 0%, var(--wood, #55351f) 48%, var(--wood-dark, #2f1d11) 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 14px 34px -14px rgba(0, 0, 0, 0.55);
-  transition: box-shadow 0.35s ease;
-}
-/* Bort ustidagi "olmos" nuqtalar — kichik ekranda shovqin, olib tashlandi */
-html .pool-card__table::before,
-html .pool-card__table::after {
-  display: none;
-}
-html .pool-card.is-busy .pool-card__table {
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.22),
-    0 0 0 1.5px rgba(232, 196, 118, 0.55),
-    0 14px 34px -12px rgba(0, 0, 0, 0.6);
-}
-html .pool-card__felt {
-  min-height: 172px;
-  gap: var(--ui-space-3);
-  padding: 14px;
-  border-radius: 13px;
-  background:
-    radial-gradient(ellipse 90% 80% at 50% 30%, rgba(255, 255, 255, 0.1), transparent 70%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.08'/%3E%3C/svg%3E"),
-    linear-gradient(180deg, #237c4d, #155336);
-  box-shadow: inset 0 2px 18px rgba(0, 0, 0, 0.4);
-  transition: --felt-dim 0.5s ease, transform 0.4s var(--ease-spring);
 }
 html .pool-card.is-free .pool-card__felt:active {
   transform: scale(0.985);
@@ -1120,10 +1081,12 @@ html .pool-card__actions .ant-btn-icon-only {
 }
 html .pool-card__primary.is-start.ant-btn {
   border-color: transparent;
-  background: var(--gold-subtle);
+  font-weight: 650;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 24%, transparent), color-mix(in srgb, var(--gold) 12%, transparent));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--gold) 22%, transparent);
 }
 html .pool-card__primary.is-start.ant-btn:not(:disabled):hover {
-  background: color-mix(in srgb, var(--gold) 22%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 34%, transparent), color-mix(in srgb, var(--gold) 20%, transparent));
 }
 
 /* Ixcham ro'yxat qatorlari — ramkasiz karta, holat rangi chap chekkada ingichka */

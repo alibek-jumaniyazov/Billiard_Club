@@ -65,9 +65,21 @@ export const NewYearProvider = ({ children }: { children: ReactNode }) => {
     });
   }, []);
 
+  // CSS uchun belgi: qor yoqilganda stol bortlari ustida qor qatlami ko'rinadi
+  // (styles/new-year.css → html[data-snow="on"])
+  const snowOn = decorAllowed && pref;
+  useEffect(() => {
+    const root = document.documentElement;
+    if (snowOn) root.dataset.snow = 'on';
+    else delete root.dataset.snow;
+    return () => {
+      delete root.dataset.snow;
+    };
+  }, [snowOn]);
+
   const value = useMemo<NewYearValue>(
-    () => ({ decorAllowed, snowOn: decorAllowed && pref, toggleSnow, setDecorAllowed }),
-    [decorAllowed, pref, toggleSnow],
+    () => ({ decorAllowed, snowOn, toggleSnow, setDecorAllowed }),
+    [decorAllowed, snowOn, toggleSnow],
   );
   return <NewYearContext.Provider value={value}>{children}</NewYearContext.Provider>;
 };
