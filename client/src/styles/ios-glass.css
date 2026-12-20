@@ -45,6 +45,39 @@
   --lg-radius-card: 22px;
   --lg-radius-sheet: 30px;
   --lg-radius-control: 14px;
+
+  /* ===== YAGONA O'LCHAM SHKALASI — hamma sahifa shu qiymatlardan foydalanadi =====
+     (antd tema ham shunga mos: theme/tokens.ts controlHeight/borderRadius) */
+  --ui-space-1: 4px;
+  --ui-space-2: 8px;
+  --ui-space-3: 12px;
+  --ui-space-4: 16px;
+  --ui-space-5: 20px;
+  --ui-space-6: 24px;
+  --ui-space-8: 32px;
+  --ui-text-xs: 12px; /* izoh, belgi */
+  --ui-text-sm: 13px; /* ikkilamchi matn */
+  --ui-text-base: 14px; /* asosiy matn */
+  --ui-text-md: 15px; /* karta sarlavhasi */
+  --ui-text-lg: 17px; /* bo'lim / modal sarlavhasi */
+  --ui-text-xl: 20px;
+  --ui-text-2xl: 24px; /* sahifa sarlavhasi */
+  --ui-control-sm: 30px;
+  --ui-control: 40px; /* tugma, maydon, segment — sensorli ekranda 44px */
+  --ui-control-lg: 48px;
+  --ui-radius-sm: 10px;
+  --ui-radius-md: 14px;
+  --ui-radius-lg: 18px;
+  --ui-radius-xl: 22px;
+  --ui-radius-2xl: 28px;
+}
+/* Barmoq bilan ishlanadigan ekran — Apple tavsiyasi: kamida 44px nishon */
+@media (max-width: 991px), (pointer: coarse) {
+  :root {
+    --ui-control: 44px;
+    --ui-control-lg: 52px;
+    --ui-text-2xl: 21px;
+  }
 }
 
 :root[data-theme='dark'] {
@@ -230,6 +263,152 @@
 .workspace-shell .ant-picker,
 .workspace-shell .ant-input-number {
   border-radius: 12px !important;
+}
+
+/* ------------------------------------------------- Yagona o'lchamlar (standart)
+   Bir xil turdagi element har sahifada bir xil o'lchamda: tugma va maydonlar —
+   --ui-control (40px, sensorli ekranda 44px), sarlavhalar — matn shkalasi.
+   Istisnolar :where() ichida — aniqlik past, maxsus o'lchamlar (pastki varaq
+   tugmalari, stol kartasi) shu umumiy qoidadan ustun turadi. */
+.workspace-shell .ant-btn:where(:not(.ant-btn-sm, .ant-btn-lg, .ant-btn-link, .ant-btn-text)),
+.ant-modal .ant-btn:where(:not(.ant-btn-sm, .ant-btn-lg, .ant-btn-link, .ant-btn-text)),
+.ant-drawer .ant-btn:where(:not(.ant-btn-sm, .ant-btn-lg, .ant-btn-link, .ant-btn-text)) {
+  height: var(--ui-control);
+  min-height: var(--ui-control);
+}
+.workspace-shell .ant-btn-icon-only:where(:not(.ant-btn-sm, .ant-btn-lg)) {
+  width: var(--ui-control);
+  min-width: var(--ui-control);
+}
+.workspace-shell .ant-input-affix-wrapper:where(:not(.ant-input-affix-wrapper-sm, .ant-input-affix-wrapper-lg)),
+.workspace-shell .ant-input:where(:not(textarea, .ant-input-sm, .ant-input-lg, .ant-input-affix-wrapper .ant-input)),
+.workspace-shell .ant-select-single:where(:not(.ant-select-sm, .ant-select-lg)),
+.workspace-shell .ant-select-single:where(:not(.ant-select-sm, .ant-select-lg)) .ant-select-selector,
+.workspace-shell .ant-picker:where(:not(.ant-picker-small, .ant-picker-large)),
+.ant-modal .ant-input-affix-wrapper:where(:not(.ant-input-affix-wrapper-sm, .ant-input-affix-wrapper-lg)),
+.ant-modal .ant-input:where(:not(textarea, .ant-input-sm, .ant-input-lg, .ant-input-affix-wrapper .ant-input)),
+.ant-modal .ant-select-single:where(:not(.ant-select-sm, .ant-select-lg)) .ant-select-selector,
+.ant-modal .ant-picker:where(:not(.ant-picker-small, .ant-picker-large)) {
+  min-height: var(--ui-control);
+}
+.workspace-shell .ant-input-number:where(:not(.ant-input-number-sm, .ant-input-number-lg)) .ant-input-number-input,
+.ant-modal .ant-input-number:where(:not(.ant-input-number-sm, .ant-input-number-lg)) .ant-input-number-input {
+  height: calc(var(--ui-control) - 2px);
+}
+.workspace-shell .workspace-page-header__actions .ant-btn {
+  min-height: var(--ui-control);
+}
+/* Sarlavhalar shkalasi */
+.workspace-page-header h3.ant-typography {
+  font-size: var(--ui-text-2xl);
+  line-height: 1.2;
+}
+.workspace-section-heading h2 {
+  font-size: var(--ui-text-lg);
+}
+.workspace-section-heading p {
+  font-size: var(--ui-text-xs);
+}
+.ant-modal .ant-modal-title,
+.ant-drawer .ant-drawer-title {
+  font-size: var(--ui-text-lg);
+}
+/* Bo'shliqlar: sahifa bo'limlari orasida bir xil masofa */
+.workspace-shell .page-container > * > .ant-card + .ant-card,
+.workspace-shell .page-container > * > .ant-alert + .ant-card {
+  margin-top: var(--ui-space-4);
+}
+
+/* ------------------------------------------------- Qo'shimcha shisha yuzalar */
+/* Kiritish maydonlari — shisha ustida yarim shaffof */
+:root {
+  --lg-field: rgba(255, 253, 249, 0.72);
+}
+:root[data-theme='dark'] {
+  --lg-field: rgba(255, 255, 255, 0.05);
+}
+.workspace-shell .ant-input-outlined,
+.workspace-shell .ant-input-affix-wrapper-outlined,
+.workspace-shell .ant-input-number-outlined,
+.workspace-shell .ant-picker-outlined,
+.workspace-shell .ant-select-outlined:not(.ant-select-customize-input) .ant-select-selector {
+  background: var(--lg-field);
+}
+.workspace-shell .ant-input-affix-wrapper-outlined .ant-input {
+  background: transparent;
+}
+/* Ogohlantirish bloklari — rangli shisha */
+.ant-alert {
+  border-radius: var(--ui-radius-md);
+  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur);
+  box-shadow: var(--lg-highlight);
+}
+.ant-alert-info { background: color-mix(in srgb, var(--info) 10%, var(--lg-card)); border-color: color-mix(in srgb, var(--info) 26%, transparent); }
+.ant-alert-success { background: color-mix(in srgb, var(--success) 10%, var(--lg-card)); border-color: color-mix(in srgb, var(--success) 26%, transparent); }
+.ant-alert-warning { background: color-mix(in srgb, var(--warning) 11%, var(--lg-card)); border-color: color-mix(in srgb, var(--warning) 28%, transparent); }
+.ant-alert-error { background: color-mix(in srgb, var(--error) 10%, var(--lg-card)); border-color: color-mix(in srgb, var(--error) 28%, transparent); }
+/* Belgilar — iOS kapsula */
+.workspace-shell .ant-tag,
+.ant-modal .ant-tag {
+  border-radius: 999px;
+  padding-inline: 9px;
+}
+/* Maslahat (tooltip) — to'q shisha kapsula */
+.ant-tooltip .ant-tooltip-inner {
+  border-radius: 12px;
+  background: rgba(28, 26, 22, 0.82);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+.ant-tooltip .ant-tooltip-arrow::before {
+  background: rgba(28, 26, 22, 0.82);
+}
+/* Yuqori paneldagi ikonka tugmalari — dumaloq shisha */
+.workspace-header .ant-btn-text,
+.workspace-header .ant-btn-icon-only {
+  border-radius: 50%;
+}
+.workspace-header .ant-btn-text:hover,
+.workspace-header .ant-btn-icon-only:hover {
+  background: var(--lg-lens);
+  box-shadow: var(--lg-highlight);
+}
+/* Jadvallar — yumaloq, qatorga kursor kelganda shisha linza */
+.workspace-shell .ant-table-wrapper .ant-table-container {
+  border-radius: var(--ui-radius-md);
+}
+.workspace-shell .ant-table-wrapper .ant-table-tbody > tr.ant-table-row:hover > td {
+  background: var(--lg-tint-thin);
+}
+/* Tablar — chiziq ostidagi ajratgich yumshoq */
+.workspace-shell .ant-tabs-top > .ant-tabs-nav::before {
+  border-bottom-color: var(--lg-stroke-soft);
+}
+/* Ichki ko'rsatkich plitkalari (smena KPI va boshqalar) — yupqa shisha */
+html .shift-kpi {
+  border-radius: var(--ui-radius-lg);
+  background: var(--lg-tint-thin);
+  border-color: var(--lg-stroke);
+  box-shadow: var(--lg-highlight);
+}
+html .shift-kpi.is-accent {
+  background: linear-gradient(160deg, var(--gold-subtle), transparent 70%), var(--lg-tint-thin);
+  border-color: var(--gold-line);
+}
+/* Belgilash katakchasi va kalit — iOS proporsiyalari */
+.ant-checkbox .ant-checkbox-inner {
+  border-radius: 6px;
+}
+.ant-switch {
+  transition: background 0.3s ease !important;
+}
+.ant-switch .ant-switch-handle {
+  transition: inset-inline-start 0.4s var(--ease-spring), width 0.25s var(--ease-spring) !important;
+}
+.ant-switch .ant-switch-handle::before {
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
 }
 
 /* ------------------------------------------- Ochiladigan menyular, popover'lar */
@@ -422,10 +601,13 @@
     gap: 10px;
     margin-top: 14px;
   }
-  .ant-modal .ant-modal-footer > .ant-btn,
-  .ant-modal .ant-modal-footer > * > .ant-btn {
+  /* Pastki varaq tugmalari — shkaladagi katta o'lcham (--ui-control-lg), html
+     bilan umumiy "yagona o'lcham" qoidasidan ustun */
+  html .ant-modal .ant-modal-footer > .ant-btn,
+  html .ant-modal .ant-modal-footer > * > .ant-btn {
     flex: 1;
-    min-height: 50px;
+    height: var(--ui-control-lg);
+    min-height: var(--ui-control-lg);
     margin: 0 !important;
     border-radius: 16px;
     font-size: 16px;
@@ -437,9 +619,10 @@
     display: flex;
     gap: 10px;
   }
-  .ant-modal-confirm .ant-modal-confirm-btns > .ant-btn {
+  html .ant-modal-confirm .ant-modal-confirm-btns > .ant-btn {
     flex: 1;
-    min-height: 50px;
+    height: var(--ui-control-lg);
+    min-height: var(--ui-control-lg);
     margin: 0 !important;
     border-radius: 16px;
   }
@@ -666,138 +849,313 @@
   color: var(--gold);
 }
 
-/* ---------------------------------------------------------------- Stollar sahifasi */
-.tables-overview,
-.tables-money__cell,
-.workday-panel {
+/* ---------------------------------------------------------------- Stollar sahifasi
+   Sahifa uslublari (tables-workspace.css) marshrut bilan KEYIN yuklanadi — teng
+   aniqlikdagi qoida unda g'olib chiqardi. Shu sababli bu bo'lim `html` bilan
+   boshlanadi: yuklanish tartibidan qat'i nazar shisha dizayn ustun turadi. */
+html .tables-overview,
+html .tables-money__cell,
+html .workday-panel {
   background: var(--lg-card);
-  border: 1px solid var(--lg-stroke) !important;
+  border: 1px solid var(--lg-stroke);
   box-shadow: var(--lg-highlight), var(--lg-shadow);
   -webkit-backdrop-filter: var(--lg-blur);
   backdrop-filter: var(--lg-blur);
 }
-.tables-overview {
-  border-radius: var(--lg-radius-card);
+html .tables-overview {
+  border-radius: var(--ui-radius-xl);
 }
-.tables-overview__metric {
-  border-left-color: var(--lg-stroke-soft) !important;
+html .tables-overview__metric {
+  border-left-color: var(--lg-stroke-soft);
   transition: background-color 0.25s ease, transform 0.4s var(--ease-spring);
 }
-button.tables-overview__metric:active {
+html button.tables-overview__metric:active {
   transform: scale(0.97);
 }
-.tables-money__cell {
-  border-radius: 20px;
+html .tables-money__cell {
+  border-radius: var(--ui-radius-lg);
+  padding: var(--ui-space-4) var(--ui-space-5);
   transition: transform 0.4s var(--ease-spring), border-color 0.2s ease, box-shadow 0.2s ease;
 }
-a.tables-money__cell:active {
+html a.tables-money__cell:active {
   transform: scale(0.97);
 }
-.tables-money__cell.is-live {
+html .tables-money__cell.is-live {
+  border-color: rgba(63, 214, 142, 0.28);
   background:
     linear-gradient(160deg, rgba(24, 119, 76, 0.16), transparent 62%),
     var(--lg-card);
 }
 /* Filtr "chiplari" — shisha kapsulalar; gorizontal skroll iOS kabi chiziqsiz */
-.tables-board-filters {
+html .tables-board-filters {
   padding: 3px;
   scrollbar-width: none;
 }
-.tables-board-filters::-webkit-scrollbar {
+html .tables-board-filters::-webkit-scrollbar {
   display: none;
 }
-.tables-filter {
-  border-radius: 999px !important;
-  transition: background-color 0.25s ease, color 0.2s ease, transform 0.4s var(--ease-spring), box-shadow 0.25s ease !important;
+html .tables-filter {
+  min-height: var(--ui-control);
+  border-radius: 999px;
+  padding: 0 var(--ui-space-4);
+  font-size: var(--ui-text-sm);
+  transition: background-color 0.25s ease, color 0.2s ease, transform 0.4s var(--ease-spring), box-shadow 0.25s ease;
 }
-.tables-filter:active {
+html .tables-filter:active {
   transform: scale(0.94);
 }
-.tables-filter.is-selected {
-  background: var(--lg-lens) !important;
-  border-color: var(--lg-stroke) !important;
+html .tables-filter.is-selected {
+  background: var(--lg-lens);
+  border-color: var(--lg-stroke);
+  color: var(--text-primary);
   box-shadow: var(--lg-highlight), 0 3px 12px rgba(0, 0, 0, 0.08);
 }
 :root[data-theme='dark'] .tables-filter.is-selected {
-  background: rgba(212, 175, 98, 0.14) !important;
+  background: rgba(212, 175, 98, 0.14);
+  color: var(--gold);
 }
-.tables-filter span {
-  border-radius: 999px !important;
-  background: var(--lg-tint-thin) !important;
+html .tables-filter span {
+  border-radius: 999px;
+  background: var(--lg-tint-thin);
 }
-/* Stol kartasi — pastki amallar paneli shisha "lavha", karta bosilganda prujina */
-.pool-card {
+
+/* ================= Stol kartasi — premium billiard stoli + liquid glass =================
+   Lakli yong'oq bort (yuqoridan yorug'lik yaltirashi), mato ustida nozik baulk
+   chizig'i, nom va holat — shisha kapsulada, jonli hisob yoki
+   "bo'sh" holati — pastdagi shisha panelda. Chiroq o'chiq stolda mato xiralashadi,
+   yozuvlar esa doim aniq (tables-workspace.css: --felt-dim qatlami). */
+@property --felt-dim {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+html .pool-card {
+  gap: var(--ui-space-3);
+  border-radius: 28px;
   transition: transform 0.5s var(--ease-spring);
 }
 @media (hover: hover) {
-  .pool-card:hover {
+  html .pool-card:hover {
     transform: translateY(-3px);
   }
 }
-.pool-card__table {
-  border-radius: 24px;
-  transition: box-shadow 0.35s ease, transform 0.45s var(--ease-spring);
+html .pool-card__table {
+  padding: 12px;
+  border-radius: 26px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.05) 14%, transparent 30%, transparent 76%, rgba(0, 0, 0, 0.24)),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.3), transparent 9%, transparent 91%, rgba(0, 0, 0, 0.3)),
+    repeating-linear-gradient(97deg, rgba(255, 255, 255, 0.03) 0 2px, transparent 2px 11px),
+    linear-gradient(160deg, var(--wood-light, #7a5030) 0%, var(--wood, #55351f) 45%, var(--wood-dark, #2f1d11) 100%);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.45),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
+    0 1px 2px rgba(0, 0, 0, 0.2),
+    0 18px 36px -12px rgba(0, 0, 0, 0.5);
+  transition: box-shadow 0.35s ease;
 }
-.pool-card.is-free .pool-card__felt:active {
+html .pool-card.is-busy .pool-card__table {
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.45),
+    0 0 0 1px var(--gold-line),
+    0 0 26px -4px rgba(255, 214, 102, 0.28),
+    0 18px 36px -12px rgba(0, 0, 0, 0.55);
+}
+html .pool-card__felt {
+  min-height: 176px;
+  gap: var(--ui-space-3);
+  padding: 12px;
+  border-radius: 12px;
+  background:
+    radial-gradient(ellipse 85% 75% at 50% 38%, rgba(255, 255, 255, 0.09), transparent 72%),
+    linear-gradient(90deg, transparent calc(24% - 0.5px), rgba(255, 255, 255, 0.07) calc(24% - 0.5px) calc(24% + 0.5px), transparent calc(24% + 0.5px)),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.09'/%3E%3C/svg%3E"),
+    linear-gradient(180deg, #24804f, #165638);
+  box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, 0.28), inset 0 2px 14px rgba(0, 0, 0, 0.42), inset 0 0 30px rgba(0, 0, 0, 0.3);
+  transition: --felt-dim 0.5s ease, transform 0.4s var(--ease-spring);
+}
+html .pool-card.is-free .pool-card__felt:active {
   transform: scale(0.985);
 }
-.pool-card__felt {
-  transition: filter 0.25s ease, transform 0.4s var(--ease-spring);
+/* Mato ustidagi shisha (umumiy) — sovuq-oq tus, yuqori chetida yorug'lik */
+html .pool-card__top,
+html .pool-card__live,
+html .pool-card__idle,
+html .pool-card__meta > span,
+html .pool-chip,
+html .pool-reservation,
+html .pool-card .table-plan-badge:not(.is-expired),
+html .pool-lamp:not(.is-on):not(.is-error) {
+  background: rgba(255, 255, 255, 0.1);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  backdrop-filter: blur(12px) saturate(160%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 0 0 1px rgba(255, 255, 255, 0.12), 0 4px 14px rgba(0, 0, 0, 0.16);
 }
-.pool-card__actions {
+/* Nom kapsulasi: shar · nom va narx · chiroq · holat */
+html .pool-card__top {
+  gap: var(--ui-space-2);
+  min-height: 50px;
+  padding: 7px 8px 7px 7px;
+  border-radius: 999px;
+}
+html .pool-card__title h2 {
+  font-family: var(--font-display);
+  font-size: var(--ui-text-md);
+  letter-spacing: -0.01em;
+}
+html .pool-card__title > span {
+  font-size: var(--ui-text-xs);
+  color: rgba(242, 237, 225, 0.72);
+}
+html .pool-chip {
+  height: 26px;
+  padding: 0 10px;
+  font-size: var(--ui-text-xs);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+}
+html .is-free .pool-chip {
+  color: #b8f5d2;
+}
+/* Billiard shari — yaltiroq ko'zgu nuqtasi */
+html .pool-ball::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  left: 8px;
+  width: 11px;
+  height: 7px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0));
+  transform: rotate(-22deg);
+  pointer-events: none;
+}
+/* Pastki shisha panel: jonli taymer va summa / bo'sh stol holati */
+html .pool-card__live,
+html .pool-card__idle {
+  margin-top: auto;
+  padding: 10px 14px;
+  border-radius: 18px;
+}
+html .pool-card__live {
+  align-items: center;
+}
+html .pool-card__timer {
+  font-size: 28px;
+  letter-spacing: -0.01em;
+}
+html .pool-card__idle {
+  gap: 4px;
+}
+html .pool-card__idle strong {
+  font-size: var(--ui-text-md);
+  color: #fbf6ea;
+}
+html .pool-card__idle > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--ui-text-xs);
+  color: rgba(242, 237, 225, 0.75);
+}
+html .pool-card__meta {
+  gap: 6px;
+}
+html .pool-card__meta > span {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  line-height: 26px;
+}
+html .pool-card__meta > span:first-child {
+  max-width: 60%;
+}
+html .pool-card .table-plan-badge {
+  height: 26px;
+  border-radius: 999px;
+  padding: 0 10px;
+}
+html .pool-card__timeup {
+  border-radius: 16px;
+}
+/* Amallar paneli — kartaning shisha "lavhasi" */
+html .pool-card__actions {
+  gap: var(--ui-space-2);
   padding: 6px;
-  border-radius: 20px;
+  border-radius: 22px;
   background: var(--lg-card);
   border: 1px solid var(--lg-stroke);
-  box-shadow: var(--lg-highlight), 0 6px 18px rgba(0, 0, 0, 0.06);
+  box-shadow: var(--lg-highlight), 0 8px 22px rgba(0, 0, 0, 0.07);
 }
-.pool-card__actions .ant-btn {
-  border-radius: 14px;
+html .pool-card__actions .ant-btn {
+  height: var(--ui-control);
+  border-radius: 16px;
 }
-/* Kartadagi holat "chip"lari — mato ustida shisha */
-.pool-chip,
-.pool-reservation,
-.pool-lamp:not(.is-on):not(.is-error) {
-  background: rgba(255, 255, 255, 0.12);
-  -webkit-backdrop-filter: blur(8px) saturate(160%);
-  backdrop-filter: blur(8px) saturate(160%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 0 0 0.5px rgba(255, 255, 255, 0.14);
+html .pool-card__actions .ant-btn-icon-only {
+  width: var(--ui-control);
+  min-width: var(--ui-control);
 }
+html .pool-card__primary.is-start.ant-btn {
+  border-color: var(--gold-line);
+  background: var(--gold-subtle);
+}
+/* Telefon/planshet (sensorli ekran): mato ustidagi blur o'chadi — taymer har
+   soniyada yangilanganda o'nlab blur qatlami qayta chizilmasin. Rang deyarli bir xil. */
+@media (pointer: coarse) {
+  html .pool-card__top,
+  html .pool-card__live,
+  html .pool-card__idle,
+  html .pool-card__meta > span,
+  html .pool-chip,
+  html .pool-reservation,
+  html .pool-card .table-plan-badge:not(.is-expired),
+  html .pool-lamp:not(.is-on):not(.is-error) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: rgba(255, 255, 255, 0.12);
+  }
+}
+
 /* Ixcham ro'yxat qatorlari — holat rangi chap chekkada ichki chiziq (yumaloq
    burchakka mos egiladi; qalin chap chegara iOS kartasida qo'pol ko'rinardi) */
-.table-row {
+html .table-row {
   --row-state: var(--border-strong);
   background: var(--lg-card);
-  border: 1px solid var(--lg-stroke) !important;
-  border-radius: 18px;
+  border: 1px solid var(--lg-stroke);
+  border-radius: var(--ui-radius-lg);
   box-shadow: inset 4px 0 0 var(--row-state), var(--lg-highlight), 0 4px 14px rgba(0, 0, 0, 0.04);
   transition: border-color 0.15s ease, transform 0.4s var(--ease-spring);
 }
-.table-row.is-busy { --row-state: var(--gold); }
-.table-row.is-paused { --row-state: var(--warning); }
-.table-row.is-free { --row-state: var(--success); }
-.table-row.is-time-up { --row-state: var(--error); }
-.table-row:active {
+html .table-row.is-busy { --row-state: var(--gold); }
+html .table-row.is-paused { --row-state: var(--warning); }
+html .table-row.is-free { --row-state: var(--success); }
+html .table-row.is-time-up { --row-state: var(--error); }
+html .table-row:active {
   transform: scale(0.99);
+}
+html .table-row__actions .ant-btn {
+  border-radius: 14px;
 }
 
 /* Bosh sahifa amallari */
-.workday-panel {
-  border-radius: 26px;
+html .workday-panel {
+  border-radius: var(--ui-radius-2xl);
 }
-.workday-action {
-  border-radius: 18px;
+html .workday-action {
+  border-radius: var(--ui-radius-lg);
   background: var(--lg-tint-thin);
-  border-color: var(--lg-stroke) !important;
+  border-color: var(--lg-stroke);
   box-shadow: var(--lg-highlight);
-  transition: transform 0.4s var(--ease-spring), background-color 0.2s ease, border-color 0.2s ease !important;
+  transition: transform 0.4s var(--ease-spring), background-color 0.2s ease, border-color 0.2s ease;
 }
-.workday-action:active {
+html .workday-action:active {
   transform: scale(0.96);
 }
-.workday-action--primary {
+html .workday-action--primary {
   background: var(--primary);
-  border-color: transparent !important;
+  border-color: transparent;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 8px 22px color-mix(in srgb, var(--primary) 30%, transparent);
 }
 

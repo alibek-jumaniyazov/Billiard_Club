@@ -388,9 +388,18 @@ export const buildAntdTheme = (mode: ThemeMode): ThemeConfig => {
       colorTextTertiary: p.text.tertiary,
       colorTextQuaternary: p.text.disabled,
 
-      borderRadius: 10,
-      borderRadiusLG: 14,
-      borderRadiusSM: 6,
+      /* Yagona o'lcham shkalasi (styles/ios-glass.css: --ui-*). Boshqaruv elementlari
+         balandligi: kichik 30 · oddiy 40 · katta 48; sensorli ekranda CSS 44 ga
+         ko'taradi (iOS minimal teginish nishoni). Burchaklar: 8 · 12 · 18. */
+      controlHeightSM: 30,
+      controlHeight: 40,
+      controlHeightLG: 48,
+      fontSize: 14,
+      fontSizeSM: 12,
+      fontSizeLG: 16,
+      borderRadius: 12,
+      borderRadiusLG: 18,
+      borderRadiusSM: 8,
 
       fontFamily: FONT_FAMILY,
       fontFamilyCode: FONT_FAMILY_MONO,
@@ -420,7 +429,9 @@ export const buildAntdTheme = (mode: ThemeMode): ThemeConfig => {
       Card: {
         colorBgContainer: p.bg.bg1,
         colorBorderSecondary: p.border.base,
-        borderRadiusLG: 14,
+        borderRadiusLG: 22,
+        headerFontSize: 15,
+        headerHeight: 52,
         headerBg: 'transparent',
         boxShadowTertiary: light ? p.shadow.level1 : 'none',
       },
@@ -441,7 +452,9 @@ export const buildAntdTheme = (mode: ThemeMode): ThemeConfig => {
         defaultHoverBorderColor: p.gold.base,
         defaultHoverColor: p.gold.hover,
         fontWeight: 600,
-        borderRadius: 10,
+        borderRadius: 12,
+        borderRadiusLG: 14,
+        borderRadiusSM: 10,
       },
       Input: {
         colorBgContainer: light ? p.elevated : p.bg.bg2,
@@ -495,6 +508,10 @@ export const buildAntdTheme = (mode: ThemeMode): ThemeConfig => {
         itemSelectedColor: light ? p.primary.base : p.gold.base,
         itemHoverColor: p.gold.hover,
         inkBarColor: light ? p.primary.base : p.gold.base,
+      },
+      Pagination: {
+        itemSize: 36,
+        itemSizeSM: 28,
       },
       Segmented: {
         trackBg: light ? p.bg.bg2 : p.bg.bg1,

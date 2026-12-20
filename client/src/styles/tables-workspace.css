@@ -88,9 +88,16 @@ button.tables-overview__metric:hover { background: var(--bg2); }
     linear-gradient(180deg, #23784e, #175a3a);
   box-shadow: inset 0 0 0 2px rgba(0, 0, 0, .22), inset 0 0 26px rgba(0, 0, 0, .38);
   transition: filter .45s ease; }
-/* Chiroq: bo'sh stolda o'chiq, pauzada xira, o'yinda yoqilgan (yuqoridan nur) */
-.pool-card.is-free .pool-card__felt { filter: brightness(.6) saturate(.7); }
-.pool-card.is-paused .pool-card__felt { filter: brightness(.78) saturate(.8); }
+/* Chiroq: bo'sh stolda o'chiq, pauzada xira, o'yinda yoqilgan (yuqoridan nur).
+   Qorong'ilik MATO ustidagi alohida qatlam (::after, --felt-dim) — avval filter
+   butun matoga berilardi va ustidagi yozuvlar ham xiralashib o'qilmay qolardi. */
+.pool-card__felt { --felt-dim: 0; }
+.pool-card__felt::after { content: ''; position: absolute; inset: 0; z-index: 0; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(ellipse 95% 90% at 50% 45%, rgba(2, 14, 8, calc(var(--felt-dim) * .75)), rgba(2, 10, 6, var(--felt-dim)) 100%);
+  transition: background .45s ease; }
+.pool-card__felt > * { position: relative; z-index: 1; }
+.pool-card.is-free .pool-card__felt { --felt-dim: .42; }
+.pool-card.is-paused .pool-card__felt { --felt-dim: .26; }
 .pool-card.is-busy .pool-card__felt::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
   background: radial-gradient(ellipse 75% 95% at 50% -12%, rgba(255, 238, 190, .16), transparent 62%); }
 .pool-card.is-busy .pool-card__table { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -2px 0 rgba(0, 0, 0, .4), 0 0 0 1px var(--gold-line), 0 14px 32px rgba(0, 0, 0, .5); }
@@ -135,7 +142,8 @@ button.tables-overview__metric:hover { background: var(--bg2); }
 .pool-card__idle span { font-size: 12px; color: rgba(242, 237, 225, .62); }
 
 .pool-card.is-free .pool-card__felt { cursor: pointer; }
-.pool-card.is-free .pool-card__felt:hover, .pool-card.is-free .pool-card__felt:focus-visible { filter: brightness(.78) saturate(.85); outline: none; }
+/* Bo'sh stolga kursor kelsa chiroq "isiydi" — bosilsa o'yin boshlanadi */
+.pool-card.is-free .pool-card__felt:hover, .pool-card.is-free .pool-card__felt:focus-visible { --felt-dim: .2; outline: none; }
 .pool-card__actions { display: flex; align-items: center; gap: 6px; }
 .pool-card__primary.is-start.ant-btn { color: var(--gold); border-color: var(--gold-line); background: transparent; }
 .pool-card__primary.is-start.ant-btn:hover { color: var(--gold-hover); border-color: var(--gold); background: var(--gold-subtle); }
@@ -190,7 +198,7 @@ button.tables-overview__metric:hover { background: var(--bg2); }
  * "Hisob-kitob" tugmasi pulsatsiya qiladi, toki kassir hisob-kitob qilmaguncha yoki
  * uzaytirmaguncha. Harakatni kamaytirish sozlamasida — miltillashsiz, qizil holat qoladi.
  */
-.pool-card.is-time-up .pool-card__felt { filter: brightness(.62) saturate(.7); }
+.pool-card.is-time-up .pool-card__felt { --felt-dim: .45; }
 .pool-card.is-time-up .pool-card__table { animation: table-time-up-glow 1.2s ease-in-out infinite; }
 @keyframes table-time-up-glow {
   0%, 100% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -2px 0 rgba(0, 0, 0, .4), 0 0 0 2px rgba(236, 90, 79, .95), 0 0 22px 3px rgba(236, 90, 79, .55); }
