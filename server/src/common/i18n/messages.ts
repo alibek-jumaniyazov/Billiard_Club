@@ -212,6 +212,7 @@ const messages: Record<Language, Record<string, string>> = {
     'shifts.alreadyOpen': 'Ochiq smena allaqachon bor — avval uni yoping',
     'shifts.alreadyClosed': 'Bu smena allaqachon yopilgan',
     'shifts.notFound': 'Smena topilmadi',
+    'shifts.scheduleSaved': 'Smena jadvali saqlandi',
 
     // Xabarnomalar
     'notifications.notFound': 'Xabarnoma topilmadi',
@@ -593,6 +594,7 @@ const messages: Record<Language, Record<string, string>> = {
     'shifts.alreadyOpen': 'Уже есть открытая смена — сначала закройте её',
     'shifts.alreadyClosed': 'Эта смена уже закрыта',
     'shifts.notFound': 'Смена не найдена',
+    'shifts.scheduleSaved': 'График смен сохранён',
 
     // Уведомления
     'notifications.notFound': 'Уведомление не найдено',

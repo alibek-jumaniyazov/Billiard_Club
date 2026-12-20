@@ -29,6 +29,7 @@ import {
 } from './shared';
 import { hasLightChanges, lightDraftIssue, lightHealth } from './light-health';
 import { lightCopy } from './light-copy';
+import { isOverrideHold } from './board';
 
 const { Text } = Typography;
 
@@ -110,6 +111,10 @@ const TableLightCard = ({
 }: TableLightCardProps) => {
   const { t, i18n } = useTranslation();
   const copy = lightCopy(i18n.language.startsWith('ru'));
+  // Muddatsiz qo'lda boshqaruv sana o'rniga "o'chirilguncha" deb ko'rsatiladi
+  const overrideUntilText = isOverrideHold(row.overrideUntil)
+    ? t('tables.lightsOverrideHold')
+    : formatDateTime(row.overrideUntil);
 
   const fields = driverFields(draft.driver);
   const configured = draft.driver !== 'none';
@@ -502,7 +507,7 @@ const TableLightCard = ({
         </div>
         {row.overrideActive && (
           <Tooltip
-            title={`${t('tables.lightsOverrideUntil')}: ${formatDateTime(row.overrideUntil)} · ${t(
+            title={`${t('tables.lightsOverrideUntil')}: ${overrideUntilText} · ${t(
               'tables.lightsOverrideClear',
             )}`}
           >
@@ -524,7 +529,7 @@ const TableLightCard = ({
       {row.driver !== 'none' && (
         <div className="light-state-strip">
           <span>{copy.desired}: <strong>{typeof row.desired === 'boolean' ? row.desired ? copy.on : copy.off : '—'}</strong></span>
-          <span>{row.overrideActive ? `${row.overrideOn ? copy.on : copy.off} → ${formatDateTime(row.overrideUntil)}` : copy.auto}</span>
+          <span>{row.overrideActive ? `${row.overrideOn ? copy.on : copy.off} → ${overrideUntilText}` : copy.auto}</span>
         </div>
       )}
       {row.error && <Alert type="error" showIcon style={{ marginTop: 10 }} message={row.error} description={copy.errorsHint} />}

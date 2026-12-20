@@ -11,9 +11,10 @@ import ConnectionBanner from '../ui/ConnectionBanner';
 import NativeUpdateBanner from '../ui/NativeUpdateBanner';
 import DesktopUpdateNotice from '../ui/DesktopUpdateNotice';
 import ShortcutsHelp from '../ui/ShortcutsHelp';
+import SheetGestures from '../ui/SheetGestures';
 import { NotificationsProvider } from '../../context/NotificationsContext';
-import { TOKENS } from '../../theme/tokens';
 import '../../styles/workspace.css';
+import '../../styles/ios-glass.css';
 
 const { Content } = Layout;
 
@@ -58,7 +59,8 @@ const ROUTE_TITLE_KEYS: Record<string, string> = {
 /**
  * Ilova qobig'i — moslashuvchan:
  *  - lg va undan keng: yopishqoq Sider (yig'ish tugmasi Headerda)
- *  - lg dan tor (mobil): Sider yashirin, menyu chapdan Drawer bo'lib ochiladi
+ *  - lg dan tor (mobil): Sider yashirin, menyu iOS sheet kabi pastdan ochiladi
+ *    (pastki shisha menyudagi "Yana"), tortib yopiladi (SheetGestures)
  */
 const AppLayout = () => {
   const [collapsed, setCollapsed] = useState(false);
@@ -120,15 +122,13 @@ const AppLayout = () => {
 
         {isMobile && (
           <Drawer
-            placement="left"
+            placement="bottom"
             open={drawerOpen}
             onClose={() => setDrawerOpen(false)}
-            width={296}
+            height="86%"
             title={t('workspace.navigation')}
-            styles={{
-              body: { padding: 0, background: TOKENS.color.bg.bg1 },
-              content: { background: TOKENS.color.bg.bg1 },
-            }}
+            className="workspace-menu-sheet"
+            styles={{ body: { padding: 0 } }}
           >
             <Sidebar collapsed={false} inDrawer onNavigate={() => setDrawerOpen(false)} />
           </Drawer>
@@ -165,6 +165,7 @@ const AppLayout = () => {
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       <ShortcutsHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
+      <SheetGestures />
     </NotificationsProvider>
   );
 };

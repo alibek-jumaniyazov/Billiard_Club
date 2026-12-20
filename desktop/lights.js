@@ -257,10 +257,15 @@ function initLights({ appUrl, getWindow, isTrusted, onEnabledChange }) {
   });
 
   /** Qo'lda boshqaruv (internetsiz ham): bitta/bir nechta stol yoki hammasi */
-  ipcMain.handle('billiardclub:lights:override', guard(({ tableIds, on, minutes }) => {
+  ipcMain.handle('billiardclub:lights:override', guard(({ tableIds, on, minutes, hold }) => {
     if (!hub) throw new Error('chiroq markazi yoqilmagan');
     const ids = Array.isArray(tableIds) ? tableIds.slice(0, 500).map(Number).filter(Number.isInteger) : null;
-    return hub.setOverride({ tableIds: ids, on: typeof on === 'boolean' ? on : null, minutes: Number(minutes) || 30 });
+    return hub.setOverride({
+      tableIds: ids,
+      on: typeof on === 'boolean' ? on : null,
+      minutes: Number(minutes) || 30,
+      hold: hold === true,
+    });
   }));
 
   /** Sinov — faqat serverda saqlangan stol sozlamasi bilan */

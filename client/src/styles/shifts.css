@@ -61,3 +61,21 @@
   .shift-kpi .tabular-nums { font-size: 20px !important; }
   .shift-method { grid-template-columns: 74px minmax(0, 1fr) auto; gap: 8px; }
 }
+
+/* Smena jadvali oynasi */
+.shift-schedule-hint {
+  margin: 0 0 16px;
+  color: var(--text-secondary, rgba(0, 0, 0, 0.55));
+}
+.shift-schedule-times {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.shift-schedule-rules {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-secondary, rgba(0, 0, 0, 0.55));
+  font-size: 13px;
+  line-height: 1.55;
+}

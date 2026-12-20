@@ -120,6 +120,21 @@ export class CashShift {
   @Column({ type: 'jsonb', nullable: true })
   summary: ShiftSummary | null;
 
+  /** Smenani jadval ochgan (avtomatik rejim, 1784250200000-AutoShifts) — xodim emas */
+  @Column({ type: 'boolean', default: false })
+  openedAuto: boolean;
+
+  /** Smenani jadval yopgan — kassa sanalmagan (countedCash/difference = null) */
+  @Column({ type: 'boolean', default: false })
+  closedAuto: boolean;
+
+  /**
+   * Yopilish vaqti kelganda o'yinlar davom etayotgani uchun avtomatik yopish
+   * kechiktirilgan payt. Egaga bu haqda bir marta xabar boriladi.
+   */
+  @Column({ type: 'timestamptz', nullable: true })
+  autoCloseDeferredAt: Date | null;
+
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;
 

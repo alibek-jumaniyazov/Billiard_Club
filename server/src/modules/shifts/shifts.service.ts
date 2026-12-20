@@ -8,10 +8,13 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, IsNull, Not, Repository } from 'typeorm';
 import { AuditService } from '../../common/audit/audit.service';
 import { OfflineMoment, resolveOfflineAt } from '../../common/offline/offline-at';
+import { safeTimezone } from '../settings/timezones';
+import { parseShiftTime, shiftScheduleState } from '../../common/time/shift-schedule';
 import { CashShift, ShiftSummary } from '../../entities/cash-shift.entity';
+import { Settings } from '../../entities/settings.entity';
 import { User } from '../../entities/user.entity';
 import { round2 } from '../subscription/billing.util';
-import { CloseShiftDto, ListShiftsQueryDto, OpenShiftDto } from './dto/shifts.dto';
+import { CloseShiftDto, ListShiftsQueryDto, OpenShiftDto, UpdateShiftScheduleDto } from './dto/shifts.dto';
 
 /** Postgres unique-violation (23505) — ikkinchi ochiq smenaga urinish */
 const isUniqueViolation = (err: unknown): boolean => {
@@ -32,20 +35,279 @@ type Runner = Pick<DataSource | EntityManager, 'query'>;
 const stateConflict = (offline: boolean, key: string) =>
   offline ? new UnprocessableEntityException({ key }) : new ConflictException({ key });
 
+/** Avtomatik amallar jurnalda "tizim" nomidan yoziladi (xodim emas) */
+export const SHIFT_SYSTEM_ROLE = 'system';
+
+export type ShiftMode = 'manual' | 'auto';
+
+/** Smena jadvali — barcha rollar ko'radi (kassir "soat nechida yopiladi"ni bilsin) */
+export interface ShiftScheduleView {
+  mode: ShiftMode;
+  openTime: string;
+  closeTime: string;
+  openingCash: number;
+  timezone: string;
+  /** Avtomatik rejimda: keyingi ochilish/yopilish payti (ISO), qo'lda rejimda null */
+  nextOpenAt: string | null;
+  nextCloseAt: string | null;
+  /**
+   * Ish vaqti boshlangan, lekin shu oynada smena hali ochilmagan — avtomatika
+   * uni keyingi daqiqada ochadi (nextOpenAt ertangi kun emas, "hozir").
+   */
+  openPending: boolean;
+}
+
+/** Jadval amali haqida ma'lumot — jurnal va Telegram xabari uchun */
+export interface AutoShiftInfo {
+  openTime: string;
+  closeTime: string;
+}
+
 @Injectable()
 export class ShiftsService {
   constructor(
     @InjectRepository(CashShift) private readonly shiftRepo: Repository<CashShift>,
+    @InjectRepository(Settings) private readonly settingsRepo: Repository<Settings>,
     private readonly dataSource: DataSource,
     private readonly audit: AuditService,
   ) {}
 
-  /** Ochiq smena (bo'lmasa null) va uning JONLI hisoboti */
+  /** Ochiq smena (bo'lmasa null), uning JONLI hisoboti va smena jadvali */
   async current(clubId: number) {
-    const shift = await this.shiftRepo.findOne({ where: { clubId, closedAt: IsNull() } });
-    if (!shift) return { shift: null, summary: null, expectedCash: null };
+    const [shift, schedule] = await Promise.all([
+      this.shiftRepo.findOne({ where: { clubId, closedAt: IsNull() } }),
+      this.schedule(clubId),
+    ]);
+    if (!shift) return { shift: null, summary: null, expectedCash: null, schedule };
     const summary = await this.computeSummary(this.dataSource, clubId, shift.openedAt, new Date());
-    return { shift, summary, expectedCash: round2(shift.openingCash + summary.byMethod.cash) };
+    return { shift, summary, expectedCash: round2(shift.openingCash + summary.byMethod.cash), schedule };
+  }
+
+  /* ------------------------------------------------------------ jadval */
+
+  async schedule(clubId: number, now = new Date()): Promise<ShiftScheduleView> {
+    const row = await this.settingsRepo.findOne({ where: { clubId } });
+    const mode: ShiftMode = row?.shiftMode === 'auto' ? 'auto' : 'manual';
+    const openTime = row?.shiftOpenTime ?? '10:00';
+    const closeTime = row?.shiftCloseTime ?? '02:00';
+    const timezone = safeTimezone(row?.timezone);
+    const state = mode === 'auto' ? shiftScheduleState(timezone, openTime, closeTime, now) : null;
+    const openPending =
+      !!state?.current && !(await this.findOpen(clubId)) && !(await this.openedSince(clubId, state.current.start));
+    return {
+      mode,
+      openTime,
+      closeTime,
+      openingCash: round2(Number(row?.shiftOpeningCash ?? 0)),
+      timezone,
+      nextOpenAt: state ? (openPending ? now : state.nextStart).toISOString() : null,
+      nextCloseAt: state ? state.nextEnd.toISOString() : null,
+      openPending,
+    };
+  }
+
+  /**
+   * Jadvalni o'zgartirish (admin). Faqat yuborilgan maydonlar yoziladi; rejim
+   * o'zgarishi pul hisobiga ta'sir qiladi — jurnalga kim, nimadan nimaga yoziladi.
+   */
+  async updateSchedule(
+    clubId: number,
+    dto: UpdateShiftScheduleDto,
+    actor: { id: number; role: string },
+  ): Promise<ShiftScheduleView> {
+    let row = await this.settingsRepo.findOne({ where: { clubId } });
+    if (!row) {
+      try {
+        row = await this.settingsRepo.save({ clubId });
+      } catch (err) {
+        row = await this.settingsRepo.findOne({ where: { clubId } });
+        if (!row) throw err;
+      }
+    }
+    const before = {
+      mode: row.shiftMode,
+      openTime: row.shiftOpenTime,
+      closeTime: row.shiftCloseTime,
+      openingCash: round2(Number(row.shiftOpeningCash ?? 0)),
+    };
+    if (dto.mode != null) row.shiftMode = dto.mode;
+    if (dto.openTime != null && parseShiftTime(dto.openTime) !== null) row.shiftOpenTime = dto.openTime;
+    if (dto.closeTime != null && parseShiftTime(dto.closeTime) !== null) row.shiftCloseTime = dto.closeTime;
+    if (dto.openingCash != null) row.shiftOpeningCash = round2(dto.openingCash);
+    await this.settingsRepo.save(row);
+
+    const after = {
+      mode: row.shiftMode,
+      openTime: row.shiftOpenTime,
+      closeTime: row.shiftCloseTime,
+      openingCash: round2(Number(row.shiftOpeningCash ?? 0)),
+    };
+    if (JSON.stringify(before) !== JSON.stringify(after)) {
+      this.audit.log({
+        action: 'settings.shift_schedule',
+        clubId,
+        userId: actor.id,
+        actorRole: actor.role,
+        entity: 'settings',
+        entityId: row.id,
+        meta: { before, after },
+      });
+    }
+    return this.schedule(clubId);
+  }
+
+  /* ------------------------------------------------- avtomatik amallar */
+
+  /** Joriy oyna boshlangandan beri smena ochilganmi (qo'lda yoki avtomatik) */
+  async openedSince(clubId: number, since: Date): Promise<boolean> {
+    const rows = (await this.dataSource.query(
+      `SELECT 1 FROM cash_shifts WHERE "clubId" = $1 AND "openedAt" >= $2 LIMIT 1`,
+      [clubId, since],
+    )) as unknown[];
+    return rows.length > 0;
+  }
+
+  /** Davom etayotgan (faol/pauzadagi) o'yinlar soni */
+  async activeSessionsCount(clubId: number): Promise<number> {
+    const rows = (await this.dataSource.query(
+      `SELECT COUNT(*)::int AS n FROM sessions WHERE "clubId" = $1 AND status IN ('active', 'paused')`,
+      [clubId],
+    )) as Array<{ n: number }>;
+    return Number(rows[0]?.n ?? 0);
+  }
+
+  async findOpen(clubId: number): Promise<CashShift | null> {
+    return this.shiftRepo.findOne({ where: { clubId, closedAt: IsNull() } });
+  }
+
+  /**
+   * Jadval bo'yicha smena ochish. Boshlang'ich naqd — sozlamadagi maydalik.
+   * Parallel ochilgan bo'lsa (kassir ayni paytda qo'lda ochdi) — null, jimgina.
+   */
+  async openAuto(
+    clubId: number,
+    openingCash: number,
+    info: AutoShiftInfo,
+    at: Date = new Date(),
+  ): Promise<CashShift | null> {
+    try {
+      const shift = await this.shiftRepo.save(
+        this.shiftRepo.create({
+          clubId,
+          openedAt: at,
+          openedById: null,
+          openedByName: null,
+          openedAuto: true,
+          openingCash: round2(openingCash),
+          openingNote: null,
+        }),
+      );
+      this.audit.log({
+        action: 'shift.open',
+        clubId,
+        userId: null,
+        actorRole: SHIFT_SYSTEM_ROLE,
+        entity: 'cash_shift',
+        entityId: shift.id,
+        meta: { openingCash: shift.openingCash, auto: true, schedule: info },
+      });
+      return shift;
+    } catch (err) {
+      if (isUniqueViolation(err)) return null;
+      throw err;
+    }
+  }
+
+  /**
+   * Jadval bo'yicha smena yopish. Kassa sanalmagan: countedCash/difference = null,
+   * kutilgan naqd = boshlang'ich + naqd tushum. Hisobot qo'lda yopishdagi kabi
+   * [ochilgan, hozir) oralig'i bo'yicha muhrlanadi. Kassir ayni paytda qo'lda
+   * yopgan bo'lsa (qator qulfi) — null, jimgina.
+   */
+  async closeAuto(
+    clubId: number,
+    shiftId: number,
+    info: AutoShiftInfo & { reason: 'scheduled' | 'forced' },
+    at: Date = new Date(),
+  ): Promise<CashShift | null> {
+    const saved = await this.dataSource.transaction(async (manager) => {
+      const repo = manager.getRepository(CashShift);
+      const shift = await repo
+        .createQueryBuilder('shift')
+        .setLock('pessimistic_write')
+        .where('shift.id = :id AND shift.clubId = :clubId', { id: shiftId, clubId })
+        .getOne();
+      if (!shift || shift.closedAt) return null;
+      // Yopilish ochilishdan oldin bo'lolmaydi (soat farqi bo'lsa ham hisobot oynasi to'g'ri)
+      const closedAt = at.getTime() > shift.openedAt.getTime() ? at : new Date(shift.openedAt.getTime() + 1);
+      const summary = await this.computeSummary(manager, clubId, shift.openedAt, closedAt);
+      shift.closedAt = closedAt;
+      shift.closedById = null;
+      shift.closedByName = null;
+      shift.closedAuto = true;
+      shift.cashOut = 0;
+      shift.expectedCash = round2(shift.openingCash + summary.byMethod.cash);
+      shift.countedCash = null;
+      shift.difference = null;
+      shift.closingNote = null;
+      shift.summary = summary;
+      return repo.save(shift);
+    });
+    if (!saved) return null;
+    this.audit.log({
+      action: 'shift.close',
+      clubId,
+      userId: null,
+      actorRole: SHIFT_SYSTEM_ROLE,
+      entity: 'cash_shift',
+      entityId: saved.id,
+      meta: {
+        auto: true,
+        reason: info.reason,
+        schedule: { openTime: info.openTime, closeTime: info.closeTime },
+        expectedCash: saved.expectedCash,
+        collected: saved.summary?.collected ?? 0,
+        activeSessions: saved.summary?.activeSessions ?? 0,
+        deferredSince: saved.autoCloseDeferredAt ? saved.autoCloseDeferredAt.toISOString() : null,
+      },
+    });
+    return saved;
+  }
+
+  /**
+   * Yopilish vaqti keldi, lekin o'yinlar davom etmoqda — yopish kechiktiriladi.
+   * Belgi faqat BIRINCHI marta qo'yiladi va shunda egaga xabar ketadi (har daqiqada emas).
+   * @returns belgi shu chaqiruvda qo'yildimi
+   */
+  async markAutoCloseDeferred(
+    clubId: number,
+    shiftId: number,
+    info: AutoShiftInfo & { dueAt: Date; activeSessions: number },
+  ): Promise<boolean> {
+    const result = await this.shiftRepo
+      .createQueryBuilder()
+      .update(CashShift)
+      .set({ autoCloseDeferredAt: () => 'now()' })
+      .where('id = :id AND "clubId" = :clubId AND "closedAt" IS NULL AND "autoCloseDeferredAt" IS NULL', {
+        id: shiftId,
+        clubId,
+      })
+      .execute();
+    if (!result.affected) return false;
+    this.audit.log({
+      action: 'shift.auto_close_deferred',
+      clubId,
+      userId: null,
+      actorRole: SHIFT_SYSTEM_ROLE,
+      entity: 'cash_shift',
+      entityId: shiftId,
+      meta: {
+        schedule: { openTime: info.openTime, closeTime: info.closeTime },
+        dueAt: info.dueAt.toISOString(),
+        activeSessions: info.activeSessions,
+      },
+    });
+    return true;
   }
 
   /**

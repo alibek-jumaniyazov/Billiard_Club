@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
-import { IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { OfflineStampDto } from '../../../common/offline/offline-at';
+import { SHIFT_TIME_PATTERN } from '../../../common/time/shift-schedule';
 
 /** Pul maydonlari uchun yuqori chegara — tasodifiy ortiqcha nollarga qarshi */
 const MAX_AMOUNT = 1_000_000_000_000;
@@ -46,6 +47,33 @@ export class CloseShiftDto extends OfflineStampDto {
   @IsString()
   @MaxLength(500)
   note?: string;
+}
+
+/**
+ * Smena jadvali (admin): rejim va avtomatik ochilish/yopilish vaqtlari (klub
+ * vaqt mintaqasida, HH:MM). Yopilish ochilishdan kichik — ertasiga; teng — 24 soat.
+ */
+export class UpdateShiftScheduleDto {
+  @IsOptional()
+  @IsIn(['manual', 'auto'])
+  mode?: 'manual' | 'auto';
+
+  @IsOptional()
+  @IsString()
+  @Matches(SHIFT_TIME_PATTERN, { message: 'openTime HH:MM formatida bo\'lishi kerak' })
+  openTime?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(SHIFT_TIME_PATTERN, { message: 'closeTime HH:MM formatida bo\'lishi kerak' })
+  closeTime?: string;
+
+  /** Avtomatik ochilgan smenaning boshlang'ich naqdi (kassadagi maydalik) */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(MAX_AMOUNT)
+  openingCash?: number;
 }
 
 export class ListShiftsQueryDto {

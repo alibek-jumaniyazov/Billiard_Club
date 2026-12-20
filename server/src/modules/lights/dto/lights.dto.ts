@@ -332,6 +332,15 @@ export class LightOverrideDto {
   @Max(720)
   @Type(() => Number)
   minutes?: number = 30;
+
+  /**
+   * Muddatsiz qo'lda boshqaruv: chiroq "Avto" bosilguncha, qayta bosilguncha
+   * yoki shu stolda o'yin boshlanguncha shu holatda turadi (`minutes` e'tiborga
+   * olinmaydi). Stol kartasidagi chiroq tugmasi shuni yuboradi.
+   */
+  @IsOptional()
+  @IsBoolean()
+  hold?: boolean;
 }
 
 /**

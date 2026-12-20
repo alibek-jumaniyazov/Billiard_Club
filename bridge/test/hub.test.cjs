@@ -149,6 +149,39 @@ test('qo‘lda boshqaruv internetsiz: lokal "Avto" bulutdagi eski buyruqni bekor
   assert.deepEqual(await settle(hub), { 1: false });
 });
 
+test('muddatsiz qo‘lda yoqish (hold): 30 daqiqadan keyin ham yonib turadi, o‘yin amali bekor qiladi', async (t) => {
+  const { hub, clock } = setup(t);
+  hub.applyCloudData(cloud(T, [device(1)]));
+  hub.setOverride({ tableIds: [1], on: true, minutes: 30, hold: true });
+  assert.deepEqual(await settle(hub), { 1: true });
+  // Avval 30 daqiqada o'chib qolardi — endi kun oxirigacha ham yonib turadi
+  clock.t = T + 31 * MIN;
+  assert.deepEqual(await settle(hub), { 1: true });
+  clock.t = T + 20 * 60 * MIN;
+  assert.deepEqual(await settle(hub), { 1: true });
+  // O'yin boshlanib tugashi (o'yin amali) qo'lda boshqaruvni bekor qiladi
+  hub.pushView({ fetchedAt: clock.t, tables: [{ tableId: 1, session: null, since: clock.t + MIN, pending: true, endedAt: clock.t + MIN }] });
+  clock.t += 2 * MIN;
+  assert.deepEqual(await settle(hub), { 1: false });
+});
+
+test('bulutdagi muddatsiz qo‘lda yoqish (uzoq muddat) eski markazda ham ishlaydi', async (t) => {
+  const { hub, clock } = setup(t);
+  hub.applyCloudData(cloud(T, [device(1, {
+    model: { overrideOn: true, overrideUntil: new Date(T + 30 * 24 * 60 * MIN).toISOString() },
+  })]));
+  clock.t = T + 3 * 60 * MIN;
+  assert.deepEqual(await settle(hub), { 1: true });
+});
+
+test('hold faqat yoqish/o‘chirish uchun: on=null — avtomatika', async (t) => {
+  const { hub } = setup(t);
+  hub.applyCloudData(cloud(T, [device(1)]));
+  const res = hub.setOverride({ tableIds: [1], on: null, hold: true });
+  assert.ok(Date.parse(res.until) - T <= 720 * MIN, 'avtomatikaga qaytarish uzoq muddat olmaydi');
+  assert.deepEqual(await settle(hub), { 1: false });
+});
+
 test('o‘yin amali qo‘lda boshqaruvni bekor qiladi (serverdagidek)', async (t) => {
   const { hub, clock } = setup(t);
   hub.applyCloudData(cloud(T, [device(1)]));

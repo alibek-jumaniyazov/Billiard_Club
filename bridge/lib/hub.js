@@ -77,6 +77,8 @@ const MAX_PENDING_AGE_MS = 24 * 60 * 60 * 1000;
 const OVERRIDE_MIN_MINUTES = 1;
 const OVERRIDE_MAX_MINUTES = 720;
 const OVERRIDE_DEFAULT_MINUTES = 30;
+/** Muddatsiz qo'lda boshqaruv ("hold") — 30 kun, server bilan bir xil (OVERRIDE_HOLD_MINUTES) */
+const OVERRIDE_HOLD_MINUTES = 30 * 24 * 60;
 
 /** Diskka yozishlar orasidagi eng qisqa oraliq */
 const PERSIST_THROTTLE_MS = 2000;
@@ -399,12 +401,15 @@ class LightHub extends EventEmitter {
    * @param {number[]|null} params.tableIds  null — barcha stollar (master)
    * @param {boolean|null} params.on          null — avtomatikaga qaytarish
    * @param {number} [params.minutes]
+   * @param {boolean} [params.hold]          true — muddatsiz (bekor qilinguncha / o'yin amaligacha)
    */
-  setOverride({ tableIds = null, on = null, minutes } = {}) {
+  setOverride({ tableIds = null, on = null, minutes, hold = false } = {}) {
     const ids = Array.isArray(tableIds)
       ? tableIds.map(Number).filter((id) => Number.isInteger(id) && id > 0)
       : Array.from(this.devices.keys());
-    const mins = clampInt(minutes, OVERRIDE_MIN_MINUTES, OVERRIDE_MAX_MINUTES, OVERRIDE_DEFAULT_MINUTES);
+    const mins = hold === true && typeof on === 'boolean'
+      ? OVERRIDE_HOLD_MINUTES
+      : clampInt(minutes, OVERRIDE_MIN_MINUTES, OVERRIDE_MAX_MINUTES, OVERRIDE_DEFAULT_MINUTES);
     const now = this.now();
     for (const id of ids) {
       // on=null ham yoziladi: "avtomatikaga qaytarish" bulutdagi eski qo'lda

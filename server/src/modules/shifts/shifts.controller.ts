@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Post, Put, Query } from '@nestjs/common';
 import { ClubId } from '../../common/decorators/club-id.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Lang, Language } from '../../common/decorators/lang.decorator';
@@ -6,7 +6,7 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { t } from '../../common/i18n/messages';
 import { UserRole } from '../../entities/enums';
 import { User } from '../../entities/user.entity';
-import { CloseShiftDto, ListShiftsQueryDto, OpenShiftDto } from './dto/shifts.dto';
+import { CloseShiftDto, ListShiftsQueryDto, OpenShiftDto, UpdateShiftScheduleDto } from './dto/shifts.dto';
 import { ShiftsService } from './shifts.service';
 import { RequireFeature } from '../../common/decorators/require-feature.decorator';
 
@@ -25,6 +25,26 @@ export class ShiftsController {
   async current(@ClubId() clubId: number) {
     const data = await this.shifts.current(clubId);
     return { success: true, data };
+  }
+
+  /** Smena jadvali: rejim (qo'lda/avtomatik) va ochilish/yopilish vaqtlari */
+  @Get('schedule')
+  async schedule(@ClubId() clubId: number) {
+    const data = await this.shifts.schedule(clubId);
+    return { success: true, data };
+  }
+
+  /** Jadvalni o'zgartirish — faqat klub egasi (admin) */
+  @Roles(UserRole.SUPERADMIN, UserRole.ADMIN)
+  @Put('schedule')
+  async updateSchedule(
+    @ClubId() clubId: number,
+    @CurrentUser() user: User,
+    @Body() dto: UpdateShiftScheduleDto,
+    @Lang() lang: Language,
+  ) {
+    const data = await this.shifts.updateSchedule(clubId, dto, { id: user.id, role: user.role });
+    return { success: true, message: t(lang, 'shifts.scheduleSaved'), data };
   }
 
   @Get()

@@ -260,12 +260,21 @@ export class OwnerReportService {
       ) as Promise<Array<{ name: string; count: number; amount: number }>>,
       f.shifts
         ? (this.dataSource.query(
-            `SELECT "openedByName", "closedByName", "openedAt", "closedAt", difference
+            `SELECT "openedByName", "closedByName", "openedAt", "closedAt", difference, "closedAuto"
              FROM cash_shifts
              WHERE "clubId" = $1 AND "closedAt" >= $2 AND "closedAt" < $3
              ORDER BY "closedAt"`,
             [clubId, from, to],
-          ) as Promise<Array<{ openedByName: string | null; closedByName: string | null; openedAt: Date; closedAt: Date; difference: string | null }>>)
+          ) as Promise<
+            Array<{
+              openedByName: string | null;
+              closedByName: string | null;
+              openedAt: Date;
+              closedAt: Date;
+              difference: string | null;
+              closedAuto: boolean | null;
+            }>
+          >)
         : Promise.resolve([]),
       f.debts
         ? (this.dataSource.query(
@@ -296,6 +305,7 @@ export class OwnerReportService {
       openedAt: new Date(row.openedAt).toISOString(),
       closedAt: new Date(row.closedAt).toISOString(),
       difference: row.difference === null ? null : num(row.difference),
+      closedAuto: row.closedAuto === true,
     }));
     return {
       topTables: topTables

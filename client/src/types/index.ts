@@ -1227,8 +1227,30 @@ export interface CashShift {
   difference: number | null;
   closingNote: string | null;
   summary: ShiftSummary | null;
+  /** Smenani jadval ochgan/yopgan (avtomatik rejim). Eski serverda maydon yo'q */
+  openedAuto?: boolean;
+  closedAuto?: boolean;
+  /** Yopilish vaqti kelganda o'yinlar davom etgani uchun yopish kechiktirilgan payt */
+  autoCloseDeferredAt?: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export type ShiftMode = 'manual' | 'auto';
+
+/** Smena jadvali: rejim va avtomatik ochilish/yopilish vaqtlari (klub vaqtida, HH:MM) */
+export interface ShiftSchedule {
+  mode: ShiftMode;
+  openTime: string;
+  closeTime: string;
+  /** Avtomatik ochilgan smenaning boshlang'ich naqdi */
+  openingCash: number;
+  timezone: string;
+  /** Avtomatik rejimda keyingi ochilish/yopilish (ISO), qo'lda rejimda null */
+  nextOpenAt: string | null;
+  nextCloseAt: string | null;
+  /** Ish vaqti boshlangan, smena keyingi daqiqada avtomatik ochiladi */
+  openPending?: boolean;
 }
 
 /** GET /shifts/current va /shifts/:id — smena + (jonli yoki muhrlangan) hisobot */
@@ -1236,6 +1258,8 @@ export interface ShiftReport {
   shift: CashShift | null;
   summary: ShiftSummary | null;
   expectedCash: number | null;
+  /** Faqat /shifts/current: smena jadvali (eski serverda yo'q) */
+  schedule?: ShiftSchedule;
 }
 
 /** Landing arizasi (bepul konsultatsiya) — savdo voronkasi holati */

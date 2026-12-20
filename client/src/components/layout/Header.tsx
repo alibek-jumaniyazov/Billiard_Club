@@ -30,7 +30,6 @@ import { useAuth } from '../../context/AuthContext';
 import { useLogout } from '../../hooks/useLogout';
 import { ROLE_TAG_COLORS } from '../../constants';
 import { isAppShell } from '../../utils/appShell';
-import { TOKENS } from '../../theme/tokens';
 import NotificationsBell from '../ui/NotificationsBell';
 import ThemeToggle from '../ui/ThemeToggle';
 
@@ -104,12 +103,7 @@ const Header = ({ collapsed, onToggle, onOpenSearch, onOpenHelp }: HeaderProps) 
         alignItems: 'center',
         justifyContent: 'space-between',
         padding: '0 16px',
-        // Karbon glass yuzasi — Layout headerBg ataylab transparent;
-        // rang to'g'ridan-to'g'ri bg0 tokenidan olinadi (palitra ko'tarilsa avtomatik ergashadi)
-        background: `color-mix(in srgb, ${TOKENS.color.bg.bg0} 80%, transparent)`,
-        backdropFilter: 'blur(14px)',
-        WebkitBackdropFilter: 'blur(14px)',
-        borderBottom: `1px solid ${TOKENS.color.border.subtle}`,
+        // Liquid glass yuzasi (fon, blur, chegara) — styles/ios-glass.css
       }}
     >
       <div className="workspace-header__identity">

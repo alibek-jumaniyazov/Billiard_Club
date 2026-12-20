@@ -544,13 +544,7 @@ h1.ant-typography, h2.ant-typography, h3.ant-typography, h4.ant-typography,
     word-break: break-word;
   }
 
-  /* Modal ekrandan chiqmasin (antd standart ~520px kengligi 375px ni yoradi) */
-  .ant-modal {
-    max-width: calc(100vw - 16px) !important;
-    margin: 8px auto !important;
-    top: 8px !important;
-    vertical-align: top;
-  }
+  /* Modallar telefonda pastki iOS sheet — styles/ios-glass.css */
 
   /* Drawer hech qachon ekrandan keng bo'lmasin */
   .ant-drawer-content-wrapper {

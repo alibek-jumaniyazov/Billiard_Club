@@ -63,6 +63,8 @@ export interface ShiftLine {
   openedAt: string;
   closedAt: string;
   difference: number | null;
+  /** Smena jadvali yopgan (avtomatik rejim) — kassa sanalmagan */
+  closedAuto?: boolean;
 }
 
 export interface DailyReportData {
@@ -121,6 +123,7 @@ const T = {
     shiftOk: "kassa to'g'ri ✅",
     shiftDiff: (money: string) => `kassa farqi <b>${money}</b>`,
     shiftNoCount: 'kassa sanalmagan',
+    shiftAuto: 'avtomatik',
     cancelled: (n: number, money: string) => `⚠️ Bekor qilingan o'yinlar: <b>${n}</b> · ${money}`,
     lightsOk: (ok: number, all: number) => `💡 Chiroqlar: ${ok}/${all} ishlayapti`,
     lightsBad: (bad: number, all: number) => `💡 Chiroqlar: <b>${bad} ta rele javob bermayapti</b> (${all} tadan) — tekshiring`,
@@ -161,6 +164,7 @@ const T = {
     shiftOk: 'касса сошлась ✅',
     shiftDiff: (money: string) => `расхождение кассы <b>${money}</b>`,
     shiftNoCount: 'касса не пересчитана',
+    shiftAuto: 'автоматически',
     cancelled: (n: number, money: string) => `⚠️ Отменённые игры: <b>${n}</b> · ${money}`,
     lightsOk: (ok: number, all: number) => `💡 Свет: работает ${ok}/${all}`,
     lightsBad: (bad: number, all: number) => `💡 Свет: <b>не отвечают реле: ${bad}</b> (из ${all}) — проверьте`,
@@ -293,7 +297,9 @@ export function renderDailyReport(data: DailyReportData, lang: BotLang, options:
 
   if (f.shifts) {
     for (const shift of data.shifts.slice(0, 3)) {
-      const who = esc(shift.closedByName || shift.openedByName || '—');
+      const who = shift.closedAuto && !shift.closedByName
+        ? t.shiftAuto
+        : esc(shift.closedByName || shift.openedByName || '—');
       const period = `${timeOf(shift.openedAt, options.tz)}–${timeOf(shift.closedAt, options.tz)}`;
       const diff =
         shift.difference === null
@@ -463,6 +469,8 @@ export interface AlertContext {
   actorRole: string | null;
   table: string | null;
   time: string;
+  /** Amalni xodim emas, smena jadvali bajargan (avtomatik rejim) — "HH:MM–HH:MM" */
+  autoSchedule?: string | null;
 }
 
 const roleName = (role: string | null, lang: BotLang): string | null => {
@@ -473,6 +481,10 @@ const roleName = (role: string | null, lang: BotLang): string | null => {
 };
 
 const actorLine = (ctx: AlertContext, lang: BotLang): string => {
+  if (ctx.autoSchedule !== undefined && ctx.autoSchedule !== null) {
+    const period = ctx.autoSchedule ? ` (${esc(ctx.autoSchedule)})` : '';
+    return lang === 'ru' ? `🤖 Автоматически — по графику смен${period}` : `🤖 Avtomatik — smena jadvali bo'yicha${period}`;
+  }
   const role = roleName(ctx.actorRole, lang);
   const who = ctx.actor ? `${esc(ctx.actor)}${role ? ` (${role})` : ''}` : '—';
   return lang === 'ru' ? `👤 Сотрудник: ${who}` : `👤 Xodim: ${who}`;
@@ -589,6 +601,10 @@ export function renderShiftOpenAlert(ctx: AlertContext, input: { openingCash: nu
 }
 
 export interface ShiftClosedInput {
+  /** Jadval yopgan smena: kassa sanalmagan */
+  auto?: boolean;
+  /** Jadval majburan yopgan (o'yinlar keyingi ochilishgacha tugamadi) — davom etayotgan o'yinlar */
+  activeSessions?: number;
   openedAt: string | null;
   closedAt: string | null;
   openingCash: number;
@@ -635,6 +651,13 @@ export function renderShiftClosedAlert(ctx: AlertContext, input: ShiftClosedInpu
   }
   if (input.expectedCash !== null) lines.push(ru ? `🧮 Ожидалось: ${money(input.expectedCash)}` : `🧮 Kutilgan naqd: ${money(input.expectedCash)}`);
   if (input.countedCash !== null) lines.push(ru ? `✋ Пересчитано: ${money(input.countedCash)}` : `✋ Sanalgan naqd: ${money(input.countedCash)}`);
+  else if (input.auto) {
+    lines.push(
+      ru
+        ? '✋ Касса не пересчитана — смена закрыта по графику. Сверьте наличные с «Ожидалось».'
+        : "✋ Kassa sanalmagan — smena jadval bo'yicha yopildi. Naqdni «Kutilgan naqd» bilan solishtiring.",
+    );
+  }
   if (input.difference !== null) {
     if (Math.abs(input.difference) < 0.5) {
       lines.push(ru ? '✅ Касса сошлась' : "✅ Kassa to'g'ri chiqdi");
@@ -644,9 +667,38 @@ export function renderShiftClosedAlert(ctx: AlertContext, input: ShiftClosedInpu
       lines.push(ru ? `🟡 <b>Излишек: ${money(input.difference)}</b>` : `🟡 <b>Ortiqcha: ${money(input.difference)}</b>`);
     }
   }
+  if (input.auto && (input.activeSessions ?? 0) > 0) {
+    lines.push(
+      ru
+        ? `⚠️ Идёт игр: ${input.activeSessions} — их оплата попадёт в следующую смену`
+        : `⚠️ ${input.activeSessions} ta o'yin davom etmoqda — ularning puli keyingi smenaga tushadi`,
+    );
+  }
   lines.push(actorLine(ctx, lang));
   if (input.note) lines.push(`${ru ? '📝 Заметка' : '📝 Izoh'}: ${esc(input.note)}`);
   return lines.join('\n');
+}
+
+/**
+ * Avtomatik yopish kechiktirildi: yopilish vaqti keldi, lekin o'yinlar davom
+ * etmoqda. Smena o'yinlar tugashi bilan o'zi yopiladi (har smena uchun bir marta).
+ */
+export function renderShiftCloseDeferredAlert(
+  ctx: AlertContext,
+  input: { dueTime: string; activeSessions: number },
+  lang: BotLang,
+): string {
+  const ru = lang === 'ru';
+  return [
+    header('⏳', ru ? 'Закрытие смены отложено' : 'Smena yopilishi kechiktirildi', ctx),
+    ru
+      ? `🕘 Время закрытия ${esc(input.dueTime)}, но идёт игр: <b>${input.activeSessions}</b>.`
+      : `🕘 Yopilish vaqti ${esc(input.dueTime)}, lekin <b>${input.activeSessions}</b> ta o'yin davom etmoqda.`,
+    ru
+      ? '🔒 Смена закроется автоматически, как только игры завершатся — их оплата войдёт в эту смену.'
+      : "🔒 O'yinlar tugashi bilan smena o'zi yopiladi — ularning puli shu smenaga tushadi.",
+    actorLine(ctx, lang),
+  ].join('\n');
 }
 
 export function renderDebtWriteoffAlert(

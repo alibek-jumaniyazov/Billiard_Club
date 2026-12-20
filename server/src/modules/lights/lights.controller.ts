@@ -180,7 +180,7 @@ export class LightsController {
       clubId,
       id,
       on,
-      dto.minutes ?? 30,
+      dto.hold === true ? 'hold' : (dto.minutes ?? 30),
       user?.id ?? null,
     );
     const config = this.lightsService.toConfig(table);

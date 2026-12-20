@@ -9,13 +9,16 @@ import {
   Input,
   InputNumber,
   Modal,
+  Segmented,
   Skeleton,
   Table,
   Tag,
+  TimePicker,
   Tooltip,
 } from 'antd';
 import {
   AuditOutlined,
+  ClockCircleOutlined,
   CloudUploadOutlined,
   InfoCircleOutlined,
   LockOutlined,
@@ -24,6 +27,7 @@ import {
   UnlockOutlined,
 } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
+import dayjs, { type Dayjs } from 'dayjs';
 import { useTranslation } from 'react-i18next';
 import { apiErrorMessage, errorMessage, isNetworkError, shiftsApi } from '../api';
 import { ElapsedTime, EmptyState, MoneyText, PageHeader, PageTransition, StatusTag } from '../components/ui';
@@ -40,7 +44,7 @@ import {
   queueShiftOpen,
   shiftRefOf,
 } from '../offline/ops';
-import type { CashShift, ShiftReport, ShiftSummary } from '../types';
+import type { CashShift, ShiftMode, ShiftReport, ShiftSchedule, ShiftSummary } from '../types';
 import { formatDateTime, formatMoney, formatNumber, moneyFormatter, moneyParser } from '../utils/format';
 import { escapeHtml, printHtml, receiptRow } from '../utils/print';
 import '../styles/shifts.css';
@@ -49,6 +53,17 @@ import '../styles/shifts.css';
 const LIVE_REFRESH_MS = 30_000;
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+interface ScheduleFormValues {
+  mode: ShiftMode;
+  openTime: Dayjs | null;
+  closeTime: Dayjs | null;
+  openingCash?: number;
+}
+
+/** Avtomatik rejim qatori: kunduzgi, tundan o'tadigan yoki 24 soatlik smena */
+const scheduleBannerKey = (s: Pick<ShiftSchedule, 'openTime' | 'closeTime'>) =>
+  s.openTime === s.closeTime ? 'shifts.autoBanner24h' : s.closeTime < s.openTime ? 'shifts.autoBannerNextDay' : 'shifts.autoBanner';
 
 /** Farq: manfiy — kamomad (qizil), musbat — ortiqcha (sariq), 0 — mos (yashil) */
 const DifferenceText = ({ value, currency }: { value: number; currency: string }) => {
@@ -165,7 +180,8 @@ const Shifts = () => {
   const { t } = useTranslation();
   const { message } = App.useApp();
   const { online, entries } = useConnection();
-  const { club } = useAuth();
+  const { club, hasRole } = useAuth();
+  const canEditSchedule = hasRole('superadmin', 'admin');
   const currency = useCurrency();
   const screens = Grid.useBreakpoint();
   const compact = screens.md === false;
@@ -180,6 +196,11 @@ const Shifts = () => {
   const [closeVisible, setCloseVisible] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [detail, setDetail] = useState<ShiftReport | null>(null);
+  /** Ochiq jadval oynasining boshlang'ich qiymatlari (null — oyna yopiq) */
+  const [scheduleInitial, setScheduleInitial] = useState<ScheduleFormValues | null>(null);
+  const [scheduleSaving, setScheduleSaving] = useState(false);
+  const [scheduleForm] = Form.useForm<ScheduleFormValues>();
+  const scheduleMode = Form.useWatch('mode', scheduleForm);
 
   const [openForm] = Form.useForm<{ openingCash?: number; note?: string }>();
   const [closeForm] = Form.useForm<{ countedCash?: number; cashOut?: number; note?: string }>();
@@ -362,6 +383,54 @@ const Shifts = () => {
     }
   };
 
+  /** Smena jadvali — /shifts/current bilan keladi (eski serverda yo'q) */
+  const schedule = report?.schedule ?? null;
+  const autoMode = schedule?.mode === 'auto';
+
+  /** Smenani ochgan/yopgan: jadval bajargan bo'lsa — "Avtomatik" */
+  const openerName = (row: CashShift) => row.openedByName ?? (row.openedAuto ? t('shifts.autoActor') : '—');
+  const closerName = (row: CashShift) => row.closedByName ?? (row.closedAuto ? t('shifts.autoActor') : '—');
+  /** Jadval yopgan, kassa sanalmagan smena */
+  const notCounted = (row: CashShift) => !!row.closedAt && row.closedAuto === true && row.countedCash === null;
+
+  const openSchedule = () => {
+    if (!schedule) return;
+    setScheduleInitial({
+      mode: schedule.mode,
+      openTime: dayjs(schedule.openTime, 'HH:mm'),
+      closeTime: dayjs(schedule.closeTime, 'HH:mm'),
+      openingCash: schedule.openingCash,
+    });
+  };
+
+  const submitSchedule = async () => {
+    let values: ScheduleFormValues;
+    try {
+      values = await scheduleForm.validateFields();
+    } catch {
+      return; // forma xatolari maydon ostida ko'rinadi
+    }
+    setScheduleSaving(true);
+    try {
+      const res = await shiftsApi.updateSchedule({
+        mode: values.mode,
+        ...(values.openTime?.isValid() ? { openTime: values.openTime.format('HH:mm') } : {}),
+        ...(values.closeTime?.isValid() ? { closeTime: values.closeTime.format('HH:mm') } : {}),
+        openingCash: values.openingCash ?? 0,
+      });
+      message.success(res.message ?? t('btn.save'));
+      setScheduleInitial(null);
+      setReport((prev) => (prev ? { ...prev, schedule: res.data } : prev));
+      void loadCurrent().catch(() => {
+        /* jadval saqlandi; joriy holat keyingi yangilanishda */
+      });
+    } catch (err) {
+      message.error(apiErrorMessage(err, t));
+    } finally {
+      setScheduleSaving(false);
+    }
+  };
+
   const openDetail = async (row: CashShift) => {
     if (row.closedAt && row.summary) {
       setDetail({ shift: row, summary: row.summary, expectedCash: row.expectedCash });
@@ -389,8 +458,8 @@ const Shifts = () => {
         `${escapeHtml(formatDateTime(s.from))} — ${escapeHtml(formatDateTime(s.to))}</div>`,
     );
     parts.push('<hr>');
-    parts.push(receiptRow(t('shifts.openedBy'), sh.openedByName ?? '—'));
-    if (closed) parts.push(receiptRow(t('shifts.closedBy'), sh.closedByName ?? '—'));
+    parts.push(receiptRow(t('shifts.openedBy'), openerName(sh)));
+    if (closed) parts.push(receiptRow(t('shifts.closedBy'), closerName(sh)));
     parts.push('<hr>');
     parts.push(receiptRow(t('shifts.sessions'), String(s.sessionsCount)));
     if ((s.barSalesCount ?? 0) > 0) parts.push(receiptRow(t('shifts.barSales'), String(s.barSalesCount)));
@@ -409,8 +478,12 @@ const Shifts = () => {
     if (closed) {
       parts.push(receiptRow(t('shifts.cashOut'), money(sh.cashOut ?? 0)));
       parts.push(receiptRow(t('shifts.expectedCash'), money(sh.expectedCash ?? 0), true));
-      parts.push(receiptRow(t('shifts.countedCash'), money(sh.countedCash ?? 0)));
-      parts.push(receiptRow(t('shifts.difference'), `${(sh.difference ?? 0) > 0 ? '+' : ''}${money(sh.difference ?? 0)}`, true));
+      if (notCounted(sh)) {
+        parts.push(`<div class="c">${escapeHtml(t('shifts.autoNotCounted'))}</div>`);
+      } else {
+        parts.push(receiptRow(t('shifts.countedCash'), money(sh.countedCash ?? 0)));
+        parts.push(receiptRow(t('shifts.difference'), `${(sh.difference ?? 0) > 0 ? '+' : ''}${money(sh.difference ?? 0)}`, true));
+      }
     } else {
       parts.push(receiptRow(t('shifts.expectedCash'), money(rep.expectedCash ?? 0), true));
     }
@@ -443,10 +516,11 @@ const Shifts = () => {
     {
       title: t('shifts.colCashier'),
       dataIndex: 'openedByName',
-      render: (_: string, row) =>
-        row.closedByName && row.closedByName !== row.openedByName
-          ? `${row.openedByName ?? '—'} → ${row.closedByName}`
-          : row.openedByName ?? '—',
+      render: (_: string, row) => {
+        const opener = openerName(row);
+        const closer = row.closedAt ? closerName(row) : opener;
+        return closer !== opener ? `${opener} → ${closer}` : opener;
+      },
     },
     {
       title: t('shifts.colCollected'),
@@ -462,7 +536,16 @@ const Shifts = () => {
     {
       title: t('shifts.colCounted'),
       align: 'right',
-      render: (_: unknown, row) => (row.countedCash !== null ? formatNumber(row.countedCash) : '—'),
+      render: (_: unknown, row) =>
+        row.countedCash !== null ? (
+          formatNumber(row.countedCash)
+        ) : notCounted(row) ? (
+          <Tooltip title={t('shifts.autoNotCounted')}>
+            <Tag>{t('shifts.autoActor')}</Tag>
+          </Tooltip>
+        ) : (
+          '—'
+        ),
     },
     {
       title: t('shifts.colDifference'),
@@ -488,11 +571,44 @@ const Shifts = () => {
         title={t('shifts.title')}
         subtitle={t('shifts.subtitle')}
         extra={
-          <Button icon={<ReloadOutlined />} onClick={() => void loadAll()} aria-label={t('btn.refresh')}>
-            {t('btn.refresh')}
-          </Button>
+          <>
+            {canEditSchedule && schedule && (
+              <Button icon={<ClockCircleOutlined />} onClick={openSchedule}>
+                {t('shifts.scheduleButton')}
+              </Button>
+            )}
+            <Button icon={<ReloadOutlined />} onClick={() => void loadAll()} aria-label={t('btn.refresh')}>
+              {t('btn.refresh')}
+            </Button>
+          </>
         }
       />
+
+      {/* Avtomatik rejim: jadval va keyingi ochilish/yopilish */}
+      {autoMode && schedule && (
+        <Alert
+          type="info"
+          showIcon
+          icon={<ClockCircleOutlined />}
+          style={{ marginBottom: 16 }}
+          message={t(scheduleBannerKey(schedule), { open: schedule.openTime, close: schedule.closeTime })}
+          description={
+            [
+              schedule.nextOpenAt && !shift
+                ? schedule.openPending
+                  ? t('shifts.autoOpeningNow')
+                  : t('shifts.autoNextOpen', { time: formatDateTime(schedule.nextOpenAt) })
+                : null,
+              // Kechiktirilgan yopishda keyingi kun vaqti chalg'itadi — pastda ogohlantirish bor
+              schedule.nextCloseAt && shift && !shift.autoCloseDeferredAt
+                ? t('shifts.autoNextClose', { time: formatDateTime(schedule.nextCloseAt) })
+                : null,
+            ]
+              .filter(Boolean)
+              .join(' · ') || undefined
+          }
+        />
+      )}
 
       {!online && <Alert type="warning" showIcon message={t('shifts.offline')} style={{ marginBottom: 16 }} />}
       {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
@@ -536,7 +652,7 @@ const Shifts = () => {
                 </h2>
                 <p>
                   {t('shifts.openedAt')}: {formatDateTime(shift.openedAt)} · {t('shifts.openedBy')}:{' '}
-                  {shift.openedByName ?? '—'}
+                  {openerName(shift)}
                 </p>
               </div>
               <div className="shift-current__actions">
@@ -559,6 +675,9 @@ const Shifts = () => {
                 </Button>
               </div>
             </div>
+            {shift.autoCloseDeferredAt && (
+              <Alert type="warning" showIcon message={t('shifts.autoDeferred')} style={{ marginBottom: 16 }} />
+            )}
             {summary ? (
               <SummaryBody summary={summary} shift={shift} expectedCash={view.expectedCash} currency={currency} />
             ) : (
@@ -575,7 +694,11 @@ const Shifts = () => {
                     time: formatDateTime(view.closePending.at),
                     amount: formatMoney(view.closePending.countedCash, currency),
                   })
-                : t('shifts.noShiftHint')
+                : autoMode && schedule?.openPending
+                  ? t('shifts.autoOpeningNow')
+                  : autoMode && schedule?.nextOpenAt
+                    ? t('shifts.autoNoShiftHint', { time: formatDateTime(schedule.nextOpenAt) })
+                    : t('shifts.noShiftHint')
             }
             action={
               <Button
@@ -614,7 +737,7 @@ const Shifts = () => {
                     {row.summary && <MoneyText amount={row.summary.collected} currency={currency} />}
                   </span>
                   <span className="shift-history-card__meta">
-                    {formatDateTime(row.openedAt)} · {row.openedByName ?? '—'}
+                    {formatDateTime(row.openedAt)} · {openerName(row)}
                   </span>
                   {row.difference !== null && <DifferenceText value={row.difference} currency={currency} />}
                 </button>
@@ -741,6 +864,73 @@ const Shifts = () => {
         )}
       </Modal>
 
+      {/* Smena jadvali: qo'lda yoki avtomatik (faqat klub egasi) */}
+      <Modal
+        open={!!scheduleInitial}
+        title={t('shifts.scheduleTitle')}
+        okText={t('btn.save')}
+        onOk={() => void submitSchedule()}
+        confirmLoading={scheduleSaving}
+        onCancel={() => setScheduleInitial(null)}
+        destroyOnClose
+      >
+        <Form
+          form={scheduleForm}
+          layout="vertical"
+          requiredMark={false}
+          initialValues={scheduleInitial ?? undefined}
+        >
+          <Form.Item name="mode" style={{ marginBottom: 8 }}>
+            <Segmented
+              block
+              options={[
+                { value: 'manual', label: t('shifts.modeManual') },
+                { value: 'auto', label: t('shifts.modeAuto') },
+              ]}
+            />
+          </Form.Item>
+          <p className="shift-schedule-hint">
+            {scheduleMode === 'auto' ? t('shifts.modeAutoHint') : t('shifts.modeManualHint')}
+          </p>
+          {/* Qo'lda rejimda ham maydonlar saqlanadi — rejim almashsa vaqtlar yo'qolmaydi */}
+          <div hidden={scheduleMode !== 'auto'}>
+            <div className="shift-schedule-times">
+              <Form.Item
+                name="openTime"
+                label={t('shifts.autoOpenTime')}
+                rules={[{ required: true, message: t('shifts.timeRequired') }]}
+              >
+                <TimePicker format="HH:mm" minuteStep={5} allowClear={false} style={{ width: '100%' }} size="large" />
+              </Form.Item>
+              <Form.Item
+                name="closeTime"
+                label={t('shifts.autoCloseTime')}
+                rules={[{ required: true, message: t('shifts.timeRequired') }]}
+              >
+                <TimePicker format="HH:mm" minuteStep={5} allowClear={false} style={{ width: '100%' }} size="large" />
+              </Form.Item>
+            </div>
+            <Form.Item name="openingCash" label={t('shifts.autoOpeningCash')} extra={t('shifts.autoOpeningCashHint')}>
+              <InputNumber
+                min={0}
+                style={{ width: '100%' }}
+                addonAfter={currency}
+                formatter={moneyFormatter}
+                parser={moneyParser}
+                inputMode="numeric"
+              />
+            </Form.Item>
+            <ul className="shift-schedule-rules">
+              <li>{t('shifts.autoRuleNextDay')}</li>
+              <li>{t('shifts.autoRule24h')}</li>
+              <li>{t('shifts.autoRuleGames')}</li>
+              <li>{t('shifts.autoRuleManual')}</li>
+              <li>{t('shifts.autoRuleCash')}</li>
+            </ul>
+          </div>
+        </Form>
+      </Modal>
+
       {/* Z-/X-hisobot */}
       <Modal
         open={!!detail}
@@ -765,14 +955,17 @@ const Shifts = () => {
             <p className="shift-detail-meta">
               {formatDateTime(detail.summary.from)} — {formatDateTime(detail.summary.to)}
               <br />
-              {t('shifts.openedBy')}: {detail.shift.openedByName ?? '—'}
+              {t('shifts.openedBy')}: {openerName(detail.shift)}
               {detail.shift.closedAt && (
                 <>
                   {' · '}
-                  {t('shifts.closedBy')}: {detail.shift.closedByName ?? '—'}
+                  {t('shifts.closedBy')}: {closerName(detail.shift)}
                 </>
               )}
             </p>
+            {notCounted(detail.shift) && (
+              <Alert type="info" showIcon message={t('shifts.autoNotCounted')} style={{ marginBottom: 16 }} />
+            )}
             <SummaryBody
               summary={detail.summary}
               shift={detail.shift}

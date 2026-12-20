@@ -45,7 +45,7 @@ async function fixture() {
   const service = new SessionsService(
     database, database.getRepository(Session), database.getRepository(SessionSegment), audit,
   );
-  const shifts = new ShiftsService(database.getRepository(CashShift), database, audit);
+  const shifts = new ShiftsService(database.getRepository(CashShift), database.getRepository(Settings), database, audit);
   return { club, table, kassir, admin, service, shifts, logged };
 }
 

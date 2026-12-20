@@ -13,7 +13,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { EmptyState } from '../../../components/ui';
 import { formatClock } from '../../../utils/format';
-import { boardMetrics, type BoardRow, type LightController } from './board';
+import { boardMetrics, isOverrideHold, type BoardRow, type LightController } from './board';
 import { lightCopy } from './light-copy';
 import { needsLightAttention, type LightHealth } from './light-health';
 
@@ -118,6 +118,7 @@ const LightStatusBoard = ({
   const manualText = (row: BoardRow) => {
     if (!row.manual) return null;
     if (row.manual.local) return t('lights.manualLocal');
+    if (isOverrideHold(row.manual.until)) return t('lights.manualHold');
     return row.manual.until ? t('lights.manualUntil', { time: formatClock(row.manual.until) }) : t('lights.manualLocal');
   };
 

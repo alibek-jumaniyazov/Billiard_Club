@@ -58,4 +58,5 @@ export const CRON_LOCK = {
   subscriptionDaily: 785_001,
   ownerTelegramReports: 785_002,
   ownerTelegramAutolink: 785_003,
+  shiftSchedule: 785_004,
 } as const;

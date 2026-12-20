@@ -7,6 +7,7 @@ const { BarSaleService } = require('../src/modules/orders/bar-sale.service');
 const { ReportsService } = require('../src/modules/reports/reports.service');
 const { ShiftsService } = require('../src/modules/shifts/shifts.service');
 const { CashShift } = require('../src/entities/cash-shift.entity');
+const { Settings } = require('../src/entities/settings.entity');
 const { Session } = require('../src/entities/session.entity');
 
 /**
@@ -252,7 +253,7 @@ test('hisobot va smena stolsiz savdoni ko‘radi: tushum, bar tushumi, usullar, 
   const cola = (await one(`INSERT INTO products ("clubId", "categoryId", name, price, stock) VALUES ($1, $2, 'Cola', 10000, 50) RETURNING id`, [club, category])).id;
 
   const audit = { log: () => undefined, subscribe: () => () => undefined };
-  const shifts = new ShiftsService(database.getRepository(CashShift), database, audit);
+  const shifts = new ShiftsService(database.getRepository(CashShift), database.getRepository(Settings), database, audit);
   await shifts.open(club, user, { openingCash: 50000 });
 
   const svc = new BarSaleService(database, audit);

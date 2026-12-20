@@ -80,7 +80,9 @@ import type {
   SignedLicense,
   SessionReceipt,
   Settings,
+  ShiftMode,
   ShiftReport,
+  ShiftSchedule,
   StartSessionPayload,
   SubscriptionStatus,
   TableLightConfig,
@@ -190,11 +192,14 @@ export const lightsApi = {
     put<TableLightConfig[]>('/lights/tables', { tables }),
   /** Relega sinov buyrug'i; BRIDGE rejimida javobda queued: true */
   test: (id: number, on: boolean) => post<LightTestResult>(`/lights/tables/${id}/test`, { on }),
-  /** Qo'lda yoqish/o'chirish; on=null — override bekor qilinadi */
-  override: (id: number, on: boolean | null, minutes?: number) =>
+  /**
+   * Qo'lda yoqish/o'chirish; on=null — override bekor qilinadi.
+   * minutes='hold' — muddatsiz: "Avto"/qayta bosilguncha yoki shu stolda o'yin boshlanguncha.
+   */
+  override: (id: number, on: boolean | null, minutes?: number | 'hold') =>
     post<TableLightConfig>(`/lights/tables/${id}/override`, {
       on,
-      ...(minutes !== undefined ? { minutes } : {}),
+      ...(minutes === 'hold' ? { hold: true } : minutes !== undefined ? { minutes } : {}),
     }),
   /** Master boshqaruv — BARCHA stollarga birdan; on=null — avtomatikaga qaytaradi */
   master: (on: boolean | null, minutes?: number) =>
@@ -465,6 +470,11 @@ export const shiftsApi = {
     post<CashShift>('/shifts/open', body, key),
   close: (id: number, body: { countedCash: number; cashOut?: number; note?: string }, key?: string) =>
     post<CashShift>(`/shifts/${id}/close`, body, key),
+  /** Smena jadvali (qo'lda/avtomatik rejim, ochilish/yopilish vaqtlari) */
+  schedule: () => get<ShiftSchedule>('/shifts/schedule'),
+  /** Jadvalni o'zgartirish — faqat klub egasi */
+  updateSchedule: (body: { mode?: ShiftMode; openTime?: string; closeTime?: string; openingCash?: number }) =>
+    put<ShiftSchedule>('/shifts/schedule', body),
 };
 
 /** Landing arizalari (savdo voronkasi) — faqat superadmin. `totals` — holatlar soni */

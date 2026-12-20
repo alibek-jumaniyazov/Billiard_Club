@@ -12,6 +12,19 @@ import { lightHealth, needsLightAttention, type LightHealth } from './light-heal
  * markaz ma'lumotidan quriladi.
  */
 
+/**
+ * Muddatsiz qo'lda boshqaruv ("hold"): server uni 30 kunlik muddat bilan
+ * yozadi (lights.service OVERRIDE_HOLD_MINUTES). Oddiy muddat 24 soatdan
+ * oshmaydi — 48 soatdan uzoq muddat "o'chirilguncha" deb ko'rsatiladi.
+ */
+export const OVERRIDE_HOLD_THRESHOLD_MS = 48 * 60 * 60 * 1000;
+
+export const isOverrideHold = (until: string | null | undefined, now: number = Date.now()): boolean => {
+  if (!until) return false;
+  const at = Date.parse(until);
+  return Number.isFinite(at) && at - now > OVERRIDE_HOLD_THRESHOLD_MS;
+};
+
 export interface BoardManual {
   on: boolean;
   /** Muddat (ISO); shu kompyuterdagi qo'lda boshqaruvda noma'lum bo'lishi mumkin */

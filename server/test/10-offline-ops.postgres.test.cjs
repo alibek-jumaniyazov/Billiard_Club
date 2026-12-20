@@ -57,7 +57,7 @@ async function fixture() {
     debts: new DebtsService(database, database.getRepository(Debt)),
     reservations: new ReservationsService(database, database.getRepository(Reservation)),
     customers: new CustomersService(database, database.getRepository(Customer), database.getRepository(Session)),
-    shifts: new ShiftsService(database.getRepository(CashShift), database, audit),
+    shifts: new ShiftsService(database.getRepository(CashShift), database.getRepository(Settings), database, audit),
     sessions: new SessionsService(database, database.getRepository(Session), database.getRepository(SessionSegment)),
   };
 }

@@ -7,7 +7,7 @@ interface PageTransitionProps {
 }
 
 /**
- * Sahifa kirish animatsiyasi — yumshoq fade + ozgina ko'tarilish.
+ * Sahifa kirish animatsiyasi — iOS kabi prujinali ko'tarilish + fade.
  * prefers-reduced-motion yoqilgan bo'lsa animatsiyasiz render qiladi.
  *
  * ```tsx
@@ -24,11 +24,12 @@ const PageTransition = ({ children }: PageTransitionProps) => {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
+      initial={{ opacity: 0, y: 14, scale: 0.992 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{
-        duration: TOKENS.motion.duration.base,
-        ease: TOKENS.motion.easing.out,
+        y: { type: 'spring', stiffness: 380, damping: 32, mass: 0.9 },
+        scale: { type: 'spring', stiffness: 380, damping: 32, mass: 0.9 },
+        opacity: { duration: TOKENS.motion.duration.base, ease: TOKENS.motion.easing.out },
       }}
     >
       {children}

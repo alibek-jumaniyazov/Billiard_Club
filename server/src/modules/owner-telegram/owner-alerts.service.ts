@@ -10,6 +10,7 @@ import {
   renderOrderCancelAlert,
   renderPaymentMethodAlert,
   renderPriceAlert,
+  renderShiftCloseDeferredAlert,
   renderShiftClosedAlert,
   renderShiftOpenAlert,
   renderStockAlert,
@@ -28,6 +29,8 @@ export const ACTION_ALERTS: Readonly<Record<string, AlertKey>> = {
   'session.payment_method': 'discount',
   'shift.open': 'shift',
   'shift.close': 'shift',
+  // Avtomatik rejim: yopilish vaqti keldi, o'yinlar davom etmoqda (smena uchun bir marta)
+  'shift.auto_close_deferred': 'shift',
   'debt.writeoff': 'debt',
   'product.price': 'prices',
   'table.price': 'prices',
@@ -39,6 +42,14 @@ const num = (value: unknown): number => {
   return Number.isFinite(n) ? n : 0;
 };
 const str = (value: unknown): string | null => (typeof value === 'string' && value.trim() ? value.trim() : null);
+
+/** Audit meta'dagi smena jadvali -> "10:00–02:00" (bo'lmasa bo'sh satr) */
+const scheduleOf = (meta: Record<string, unknown>): string => {
+  const schedule = (meta.schedule ?? {}) as { openTime?: unknown; closeTime?: unknown };
+  const open = str(schedule.openTime);
+  const close = str(schedule.closeTime);
+  return open && close ? `${open}–${close}` : '';
+};
 
 interface ShiftRow {
   openedAt: Date | null;
@@ -109,6 +120,8 @@ export class OwnerAlertsService implements OnModuleInit, OnModuleDestroy {
     const actorRows = entry.userId
       ? ((await this.db.query(`SELECT name, role FROM users WHERE id = $1`, [entry.userId])) as Array<{ name: string; role: string }>)
       : [];
+    // Smena jadvali bajargan amal (xodim emas) — "10:00–02:00"
+    const schedule = meta.auto === true || entry.action === 'shift.auto_close_deferred' ? scheduleOf(meta) : null;
     const base: AlertContext = {
       club: ctx.info.name,
       currency: ctx.info.currency,
@@ -116,6 +129,7 @@ export class OwnerAlertsService implements OnModuleInit, OnModuleDestroy {
       actorRole: entry.actorRole ?? actorRows[0]?.role ?? null,
       table: null,
       time: formatLocalTime(ctx.tz, new Date()),
+      autoSchedule: schedule,
     };
 
     switch (entry.action) {
@@ -204,6 +218,8 @@ export class OwnerAlertsService implements OnModuleInit, OnModuleDestroy {
         const summary = shift.summary ?? {};
         const nullable = (value: string | null) => (value === null ? null : num(value));
         const input = {
+          auto: meta.auto === true,
+          activeSessions: meta.reason === 'forced' ? num(meta.activeSessions) : 0,
           openedAt: shift.openedAt ? new Date(shift.openedAt).toISOString() : null,
           closedAt: shift.closedAt ? new Date(shift.closedAt).toISOString() : null,
           openingCash: num(shift.openingCash),
@@ -224,6 +240,13 @@ export class OwnerAlertsService implements OnModuleInit, OnModuleDestroy {
           note: str(shift.closingNote),
         };
         return (lang) => renderShiftClosedAlert(base, input, lang, ctx.tz);
+      }
+      case 'shift.auto_close_deferred': {
+        const input = {
+          dueTime: str((meta.schedule as { closeTime?: unknown } | undefined)?.closeTime) ?? '—',
+          activeSessions: num(meta.activeSessions),
+        };
+        return (lang) => renderShiftCloseDeferredAlert(base, input, lang);
       }
       case 'debt.writeoff': {
         const input = {

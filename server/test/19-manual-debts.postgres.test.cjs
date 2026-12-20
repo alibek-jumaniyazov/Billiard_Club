@@ -5,6 +5,7 @@ const { DebtsService } = require('../src/modules/debts/debts.service');
 const { ReportsService } = require('../src/modules/reports/reports.service');
 const { ShiftsService } = require('../src/modules/shifts/shifts.service');
 const { CashShift } = require('../src/entities/cash-shift.entity');
+const { Settings } = require('../src/entities/settings.entity');
 const { Debt } = require('../src/entities/debt.entity');
 const { Session } = require('../src/entities/session.entity');
 
@@ -59,7 +60,7 @@ const rejectsWithKey = (key, code) => (err) => {
 
 test("qo'lda qarz: ochiq qarzlarga kiradi, \"yangi qarzlar\"ga kirmaydi; to'lovi tushum va kassaga tushadi", { timeout: 20000 }, async () => {
   const ctx = await fixture();
-  const shifts = new ShiftsService(database.getRepository(CashShift), database, ctx.audit);
+  const shifts = new ShiftsService(database.getRepository(CashShift), database.getRepository(Settings), database, ctx.audit);
   await shifts.open(ctx.clubId, ctx.kassir, { openingCash: 0 });
   const customerId = (await ctx.one(
     `INSERT INTO customers ("clubId", name, phone) VALUES ($1, 'Sardor', '+998901112233') RETURNING id`,

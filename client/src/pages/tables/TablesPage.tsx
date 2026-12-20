@@ -606,13 +606,19 @@ const TablesPage = () => {
   const lightViaHub = useCallback(async (tableIds: number[] | null, on: boolean | null): Promise<boolean> => {
     const hub = desktopLights();
     if (!hub || !hubActive) return false;
-    await hub.override({ tableIds, on, minutes: 30 });
+    // Yoqish — muddatsiz (serverdagidek); eski dastur versiyasi `hold`ni bilmasa 30 daqiqa
+    await hub.override({ tableIds, on, minutes: 30, hold: on === true });
     message.success(t('tables.lightsLocalApplied'));
     return true;
   }, [hubActive, message, t]);
 
   /**
-   * Chiroqni qo'lda yoqish/o'chirish (override, 30 daqiqa).
+   * Chiroqni qo'lda yoqish/o'chirish (override).
+   *  - YOQISH — muddatsiz: chiroq qayta bosilguncha, «Avtomatikaga qaytarish»
+   *    tanlanguncha yoki shu stolda o'yin boshlanguncha yonib turadi (avval
+   *    30 daqiqadan keyin o'zi o'chib qolardi).
+   *  - O'CHIRISH — 30 daqiqa, keyin avtomatika: bo'sh stolda chiroq o'chiq
+   *    qoladi, bron oldidan yonishi esa buzilmaydi.
    * Butunlay QO'SHIMCHA amal — sessiya oqimiga hech qanday aloqasi yo'q.
    * Internet bo'lmasa (va desktop dasturda chiroq markazi yoqilgan bo'lsa)
    * buyruq shu kompyuterdan to'g'ridan-to'g'ri bajariladi.
@@ -631,7 +637,7 @@ const TablesPage = () => {
       lightRequests.current.add(table.id);
       setPendingLights(new Set(lightRequests.current));
       try {
-        const res = await lightsApi.override(table.id, on);
+        const res = await lightsApi.override(table.id, on, on ? 'hold' : undefined);
         message.info(i18n.language.startsWith('ru') ? 'Команда принята. Ожидайте ответ реле.' : 'Buyruq qabul qilindi. Rele javobini kuting.');
         applyLightResult(table.id, res.data);
         await fetchTables(true);

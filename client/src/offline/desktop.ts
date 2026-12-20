@@ -154,7 +154,8 @@ export interface DesktopLightsBridge {
   enable: (token: string) => Promise<LightHubStatus>;
   disable: () => Promise<LightHubStatus>;
   pushView: (view: LightHubView) => void;
-  override: (params: { tableIds?: number[] | null; on?: boolean | null; minutes?: number }) =>
+  /** hold: true — muddatsiz (eski dastur versiyalari e'tiborsiz qoldiradi va `minutes` ishlatadi) */
+  override: (params: { tableIds?: number[] | null; on?: boolean | null; minutes?: number; hold?: boolean }) =>
     Promise<{ tables: number; until: string }>;
   test: (tableId: number, on: boolean) => Promise<LightHubTestResult>;
   discover: (subnet?: string) => Promise<{ subnet: string | null; devices: LightHubDiscovered[] }>;

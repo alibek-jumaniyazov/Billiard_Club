@@ -22,6 +22,9 @@ import { Club } from './club.entity';
 @Check('chk_settings_light_force_sync', '"lightForceSyncSec" >= 10 AND "lightForceSyncSec" <= 3600')
 // Yaxlitlash qadami faqat ruxsat etilgan ro'yxatdan (1784249500000-TableRounding)
 @Check('chk_settings_table_rounding_step', '"tableRoundingStep" IN (0, 100, 500, 1000, 5000)')
+// Smena rejimi (1784250200000-AutoShifts)
+@Check('chk_settings_shift_mode', `"shiftMode" IN ('manual', 'auto')`)
+@Check('chk_settings_shift_opening_cash', '"shiftOpeningCash" >= 0')
 export class Settings {
   @PrimaryGeneratedColumn()
   id: number;
@@ -113,6 +116,25 @@ export class Settings {
    */
   @Column({ type: 'boolean', default: true })
   lightVerify: boolean;
+
+  /**
+   * Kassa smenasi rejimi: 'manual' — kassir ochadi va kassani sanab yopadi;
+   * 'auto' — smena har kuni `shiftOpenTime` da o'zi ochiladi va `shiftCloseTime`
+   * da o'zi yopiladi (klub vaqt mintaqasida, shifts/shift-schedule.service.ts).
+   */
+  @Column({ type: 'varchar', length: 10, default: 'manual' })
+  shiftMode: 'manual' | 'auto';
+
+  @Column({ type: 'varchar', length: 5, default: '10:00' })
+  shiftOpenTime: string;
+
+  /** Ochilish vaqtidan kichik bo'lsa — ertasiga; teng bo'lsa — 24 soatlik smena */
+  @Column({ type: 'varchar', length: 5, default: '02:00' })
+  shiftCloseTime: string;
+
+  /** Avtomatik ochilgan smenaning boshlang'ich naqdi (kassadagi maydalik) */
+  @Column({ type: 'decimal', precision: 14, scale: 2, default: 0, transformer: new NumericTransformer() })
+  shiftOpeningCash: number;
 
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;

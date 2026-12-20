@@ -290,6 +290,14 @@ export const FORCE_SYNC_MS = 60 * 1000;
 const OVERRIDE_MIN_MINUTES = 1;
 const OVERRIDE_MAX_MINUTES = 24 * 60;
 
+/**
+ * Muddatsiz qo'lda boshqaruv ("hold") muddati — 30 kun. Alohida ustun o'rniga
+ * uzoq muddat yoziladi: shunda eski kompyuter dasturlari (chiroq markazi faqat
+ * `overrideUntil > now` ni tekshiradi) ham uni darhol to'g'ri bajaradi.
+ * Mijoz `overrideUntil` 48 soatdan uzoq bo'lsa "o'chirmaguningizcha" deb ko'rsatadi.
+ */
+export const OVERRIDE_HOLD_MINUTES = 30 * 24 * 60;
+
 /** BRIDGE rejimidagi sinov uchun qo'yiladigan override muddati */
 const TEST_OVERRIDE_MINUTES = 5;
 
@@ -1433,13 +1441,14 @@ export class LightsService {
   /**
    * Qo'lda boshqaruv (override): on=null bo'lsa bekor qilinadi va chiroq
    * avtomatik (sessiyaga bog'liq) holatga qaytadi. Aks holda `minutes` davomida
-   * berilgan qiymat ustun turadi. Sinxronlash kutilmaydi (fire-and-forget).
+   * berilgan qiymat ustun turadi; `'hold'` — muddatsiz (bekor qilinguncha yoki
+   * shu stolda o'yin amali bo'lguncha). Sinxronlash kutilmaydi (fire-and-forget).
    */
   async setOverride(
     clubId: number,
     tableId: number,
     on: boolean | null,
-    minutes: number,
+    minutes: number | 'hold',
     userId: number | null = null,
   ): Promise<Table> {
     // toConfig() dagi `hasAuth`/`config` to'g'ri qaytishi uchun yopiq ustunlar ham o'qiladi
@@ -1450,10 +1459,12 @@ export class LightsService {
       table.lightOverrideOn = null;
       table.lightOverrideUntil = null;
     } else {
-      const safeMinutes = Math.min(
-        Math.max(Math.round(Number(minutes) || 0), OVERRIDE_MIN_MINUTES),
-        OVERRIDE_MAX_MINUTES,
-      );
+      const safeMinutes = minutes === 'hold'
+        ? OVERRIDE_HOLD_MINUTES
+        : Math.min(
+            Math.max(Math.round(Number(minutes) || 0), OVERRIDE_MIN_MINUTES),
+            OVERRIDE_MAX_MINUTES,
+          );
       table.lightOverrideOn = on;
       table.lightOverrideUntil = new Date(Date.now() + safeMinutes * 60_000);
     }

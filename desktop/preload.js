@@ -107,10 +107,11 @@ contextBridge.exposeInMainWorld('billiardclubDesktop', {
       });
     },
     /** Qo'lda boshqaruv: tableIds null — hammasi; on null — avtomatikaga qaytarish */
-    override: ({ tableIds = null, on = null, minutes = 30 } = {}) => ipcRenderer.invoke('billiardclub:lights:override', {
+    override: ({ tableIds = null, on = null, minutes = 30, hold = false } = {}) => ipcRenderer.invoke('billiardclub:lights:override', {
       tableIds: Array.isArray(tableIds) ? tableIds.map(Number) : null,
       on: typeof on === 'boolean' ? on : null,
       minutes: Number(minutes) || 30,
+      hold: hold === true,
     }),
     test: (tableId, on) => ipcRenderer.invoke('billiardclub:lights:test', { tableId: Number(tableId), on: on === true }),
     discover: (subnet) => ipcRenderer.invoke('billiardclub:lights:discover', { subnet: typeof subnet === 'string' ? subnet : '' }),
