@@ -32,6 +32,7 @@ export * from './idempotency-key.entity';
 export * from './app-release.entity';
 export * from './lead.entity';
 export * from './cash-shift.entity';
+export * from './promo-spin.entity';
 
 import { Club } from './club.entity';
 import { User } from './user.entity';
@@ -65,6 +66,7 @@ import { IdempotencyKey } from './idempotency-key.entity';
 import { AppRelease } from './app-release.entity';
 import { Lead } from './lead.entity';
 import { CashShift } from './cash-shift.entity';
+import { PromoSpin } from './promo-spin.entity';
 
 export const ALL_ENTITIES = [
   Club,
@@ -99,4 +101,5 @@ export const ALL_ENTITIES = [
   AppRelease,
   Lead,
   CashShift,
+  PromoSpin,
 ];

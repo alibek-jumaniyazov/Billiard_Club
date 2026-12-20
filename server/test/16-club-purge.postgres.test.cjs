@@ -121,6 +121,7 @@ async function seedClub(name) {
     [c, table, customer],
   );
   await database.query(`INSERT INTO cash_shifts ("clubId", "openedById") VALUES ($1, $2)`, [c, u]);
+  await database.query(`INSERT INTO promo_spins ("clubId", campaign, "prizeCode", days) VALUES ($1, 'new-year-2027', 'days-3', 3)`, [c]);
   await database.query(`INSERT INTO club_bridges ("clubId", "tokenHash") VALUES ($1, $2)`, [c, `bridge_${s}`]);
   await database.query(`INSERT INTO table_light_events ("clubId", "tableId", "userId", source) VALUES ($1, $2, $3, 'test')`, [
     c,

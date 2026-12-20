@@ -36,6 +36,7 @@ export const CLUB_PURGE_ORDER = [
   'customers',
   'expenses',
   'cash_shifts',
+  'promo_spins',
   'club_bridges',
   'feedbacks',
   'club_notifications',

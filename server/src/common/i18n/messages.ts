@@ -318,6 +318,12 @@ const messages: Record<Language, Record<string, string>> = {
     'subscription.purchaseCreated':
       "To'lov so'rovi yuborildi. Tasdiqlangach obuna avtomatik uzaytiriladi",
     'subscription.invoiceCancelled': "To'lov so'rovi bekor qilindi",
+    // Yangi yil aksiyasi (charxpalak)
+    'promo.inactive': 'Aksiya hozir faol emas',
+    'promo.notEligibleTrial': "Aksiya faqat obuna sotib olgan klublar uchun — sinov muddatida qatnashib bo'lmaydi",
+    'promo.notEligibleBlocked': 'Bloklangan klub aksiyada qatnasha olmaydi',
+    'promo.alreadySpun': 'Charxpalak bu mavsumda allaqachon aylantirilgan',
+    'promo.won': "Tabriklaymiz! Obunangizga {days} kun qo'shildi",
     'subscription.invoiceConfirmed': "To'lov tasdiqlandi — obuna uzaytirildi",
     'subscription.invoiceRejected': "To'lov so'rovi rad etildi",
 
@@ -700,6 +706,12 @@ const messages: Record<Language, Record<string, string>> = {
     'subscription.purchaseCreated':
       'Заявка на оплату отправлена. После подтверждения подписка продлится автоматически',
     'subscription.invoiceCancelled': 'Заявка на оплату отменена',
+    // Новогодняя акция (колесо)
+    'promo.inactive': 'Акция сейчас не активна',
+    'promo.notEligibleTrial': 'Акция только для клубов с оплаченной подпиской — в пробный период участвовать нельзя',
+    'promo.notEligibleBlocked': 'Заблокированный клуб не может участвовать в акции',
+    'promo.alreadySpun': 'Колесо в этом сезоне уже прокручено',
+    'promo.won': 'Поздравляем! К подписке добавлено дней: {days}',
     'subscription.invoiceConfirmed': 'Оплата подтверждена — подписка продлена',
     'subscription.invoiceRejected': 'Заявка на оплату отклонена',
 

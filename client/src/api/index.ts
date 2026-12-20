@@ -1,6 +1,9 @@
 import client, { isGatewayFailure, LONG_TIMEOUT_MS } from './client';
 import type { BarSalePayload } from '../utils/barSale';
 import type {
+  PromoSpinResult,
+  PromoStatus,
+  SubscriptionHistory,
   ApiResponse,
   AppRelease,
   AppReleaseInfo,
@@ -391,6 +394,12 @@ export const subscriptionApi = {
   invoices: (params?: { page?: number; limit?: number }) =>
     get<Invoice[]>('/subscription/invoices', params),
   cancelInvoice: (id: number) => del<Invoice>(`/subscription/invoices/${id}`),
+  /** Butun obuna tarixi: tariflar, aksiya sovg'alari, qo'lda qo'shilgan muddatlar, sinov */
+  history: () => get<SubscriptionHistory>('/subscription/history'),
+  /** Yangi yil charxpalagi holati */
+  promo: () => get<PromoStatus>('/subscription/promo'),
+  /** Charxpalakni aylantirish — mavsumda bir marta, natija serverda tanlanadi */
+  spin: () => post<PromoSpinResult>('/subscription/promo/spin'),
 };
 
 /** Superadmin savdo paneli: tariflar, kuponlar, hisob-fakturalar */
@@ -653,6 +662,8 @@ export const publicApi = {
   config: () =>
     get<{
       trialDays: number;
+      /** Yangi yil bezagi (qor) superadmin tomonidan yoqilganmi */
+      newYearDecor?: boolean;
       trialVerification: { method: 'telegram'; available: boolean };
     }>('/public/config'),
   startTrialVerification: (body: { website?: string }) =>

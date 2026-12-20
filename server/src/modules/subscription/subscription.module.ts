@@ -5,12 +5,14 @@ import { Coupon } from '../../entities/coupon.entity';
 import { Invoice } from '../../entities/invoice.entity';
 import { Plan } from '../../entities/plan.entity';
 import { PlatformSetting } from '../../entities/platform-setting.entity';
+import { PromoSpin } from '../../entities/promo-spin.entity';
 import { ClubsModule } from '../clubs/clubs.module';
 import { AdminBillingController } from './admin-billing.controller';
 import { AdminBillingService } from './admin-billing.service';
 import { SubscriptionController } from './subscription.controller';
 import { SubscriptionCronService } from './subscription-cron.service';
 import { SubscriptionService } from './subscription.service';
+import { PromoService } from './promo.service';
 
 /**
  * Obuna savdosi moduli:
@@ -23,10 +25,10 @@ import { SubscriptionService } from './subscription.service';
  */
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Club, Plan, Invoice, Coupon, PlatformSetting]),
+    TypeOrmModule.forFeature([Club, Plan, Invoice, Coupon, PlatformSetting, PromoSpin]),
     ClubsModule,
   ],
   controllers: [SubscriptionController, AdminBillingController],
-  providers: [SubscriptionService, AdminBillingService, SubscriptionCronService],
+  providers: [SubscriptionService, AdminBillingService, SubscriptionCronService, PromoService],
 })
 export class SubscriptionModule {}

@@ -27,6 +27,7 @@ import { TOKENS } from '../../theme/tokens';
 import { formatClock, formatMoney } from '../../utils/format';
 import ActiveSessionsList from './ActiveSessionsList';
 import OnboardingChecklist from './OnboardingChecklist';
+import NewYearBanner from '../../components/season/NewYearBanner';
 import OperationsPanel from './OperationsPanel';
 import PeakHoursChart from './PeakHoursChart';
 import RecentPaymentsList from './RecentPaymentsList';
@@ -167,6 +168,7 @@ const DashboardPage = () => {
   return (
     <PageTransition>
       {header}
+      <NewYearBanner />
       {/* Qo'lda "Yangilash" xato tugadi — ekrandagi raqamlar ESKI ekani
           aytiladi (aks holda bosish jim ketardi) */}
       {refreshError && stats && (

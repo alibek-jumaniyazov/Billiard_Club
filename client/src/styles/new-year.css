@@ -1,0 +1,451 @@
+/*
+ * Yangi yil: qor qatlami, charxpalak aksiyasi, bosh sahifa taklifi, obuna tarixi
+ * va superadmin kalitlari. Uslub — tinch va qimmatbaho: chuqur zumrad, oltin,
+ * bordo; ortiqcha ramka yo'q, ajratish soya va tus bilan.
+ */
+
+/* ------------------------------------------------------------------ Qor */
+.nyear-snow {
+  position: fixed;
+  inset: 0;
+  z-index: 990; /* sahifa va sarlavha ustida, modal/oynalar (1000+) ostida */
+  pointer-events: none;
+}
+.nyear-snow-toggle.is-on {
+  color: #5d93c8 !important;
+}
+:root[data-theme='dark'] .nyear-snow-toggle.is-on {
+  color: #a9d2ff !important;
+}
+
+/* ------------------------------------------------------- Charxpalak kartasi */
+.nyear-promo {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ui-space-6);
+  margin: var(--ui-space-6) 0;
+  padding: 28px 32px;
+  border-radius: var(--ui-radius-2xl);
+  overflow: hidden;
+  color: #f6efe0;
+  background:
+    radial-gradient(120% 140% at 0% 0%, rgba(214, 178, 98, 0.18), transparent 55%),
+    radial-gradient(90% 120% at 100% 100%, rgba(125, 31, 43, 0.38), transparent 60%),
+    linear-gradient(150deg, #0f3b29 0%, #0a2a1d 60%, #08201a 100%);
+  box-shadow: 0 18px 44px -18px rgba(5, 30, 20, 0.6);
+}
+.nyear-promo__glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(1.5px 1.5px at 12% 22%, rgba(255, 255, 255, 0.7), transparent),
+    radial-gradient(1.2px 1.2px at 32% 68%, rgba(255, 255, 255, 0.5), transparent),
+    radial-gradient(1.8px 1.8px at 48% 14%, rgba(255, 255, 255, 0.6), transparent),
+    radial-gradient(1.2px 1.2px at 8% 84%, rgba(255, 255, 255, 0.45), transparent),
+    radial-gradient(1.4px 1.4px at 58% 88%, rgba(255, 255, 255, 0.5), transparent);
+}
+.nyear-promo__text {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-3);
+  max-width: 440px;
+}
+.nyear-promo__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: var(--ui-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #f1d590;
+  background: rgba(241, 213, 144, 0.12);
+}
+.nyear-promo h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(22px, 3vw, 30px);
+  line-height: 1.15;
+  color: #fbf6ea;
+}
+.nyear-promo p {
+  margin: 0;
+  font-size: var(--ui-text-base);
+  color: rgba(246, 239, 224, 0.75);
+}
+.nyear-promo__cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ui-space-3);
+  margin-top: var(--ui-space-2);
+}
+.nyear-promo__cta > span {
+  font-size: var(--ui-text-xs);
+  color: rgba(246, 239, 224, 0.6);
+}
+html .workspace-shell .nyear-promo .ant-btn.ant-btn-primary {
+  height: var(--ui-control-lg);
+  padding: 0 28px;
+  border: 0;
+  border-radius: 999px;
+  font-weight: 700;
+  color: #3a2810;
+  background: linear-gradient(180deg, #f5dc9c, #cfa452);
+  box-shadow: 0 10px 26px -8px rgba(214, 170, 80, 0.7);
+}
+html .workspace-shell .nyear-promo .ant-btn.ant-btn-primary:not(:disabled):hover {
+  color: #3a2810;
+  background: linear-gradient(180deg, #f8e3ad, #d8ae5c);
+}
+html .workspace-shell .nyear-promo .ant-btn.ant-btn-primary:disabled {
+  color: rgba(58, 40, 16, 0.6);
+  background: linear-gradient(180deg, #e9d6a6, #c9a76a);
+}
+.nyear-promo__won {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: var(--ui-space-2);
+  padding: 14px 16px;
+  border-radius: var(--ui-radius-md);
+  background: rgba(255, 255, 255, 0.07);
+}
+.nyear-promo__won strong {
+  color: #f1d590;
+  font-size: var(--ui-text-base);
+}
+.nyear-promo__won span {
+  font-size: var(--ui-text-xs);
+  color: rgba(246, 239, 224, 0.6);
+}
+
+/* ---------------------------------------------------------------- G'ildirak */
+.nyear-wheel {
+  position: relative;
+  width: min(320px, 78vw);
+  aspect-ratio: 1;
+  filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.45));
+}
+.nyear-wheel__svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.nyear-wheel__pointer {
+  position: absolute;
+  top: -14px;
+  left: 50%;
+  z-index: 2;
+  width: 36px;
+  height: 44px;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.4));
+}
+.nyear-wheel__disc text {
+  pointer-events: none;
+  user-select: none;
+}
+.nyear-wheel__bulbs circle {
+  fill: #fff6d8;
+  animation: nyear-twinkle 1.6s ease-in-out infinite;
+}
+.nyear-wheel__bulbs circle.is-b {
+  animation-delay: -0.8s;
+}
+.nyear-wheel.is-spinning .nyear-wheel__bulbs circle {
+  animation-duration: 0.45s;
+}
+@keyframes nyear-twinkle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+/* ------------------------------------------------------------ Natija oynasi */
+.nyear-result .ant-modal-content {
+  background:
+    radial-gradient(100% 80% at 50% 0%, rgba(241, 213, 144, 0.25), transparent 60%),
+    var(--lg-tint-strong) !important;
+}
+.nyear-result__body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 0 4px;
+  text-align: center;
+}
+.nyear-result__badge {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 800;
+  color: #3a2810;
+  background: radial-gradient(circle at 35% 30%, #fff1c8, #e0b862 55%, #a87a2e);
+  box-shadow: 0 14px 30px -10px rgba(190, 140, 50, 0.7);
+  animation: nyear-pop 0.7s var(--ease-spring-bouncy, ease-out) both;
+}
+.nyear-result__body h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--ui-text-xl);
+}
+.nyear-result__body p {
+  margin: 0;
+  font-size: var(--ui-text-base);
+  color: var(--text-secondary);
+}
+.nyear-result__body > span {
+  font-size: var(--ui-text-sm);
+  font-weight: 600;
+  color: var(--primary);
+}
+@keyframes nyear-pop {
+  from { transform: scale(0.4); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+/* ------------------------------------------------- Bosh sahifadagi taklif */
+.nyear-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-4);
+  margin-bottom: var(--ui-space-5);
+  padding: 14px 16px 14px 14px;
+  border-radius: var(--ui-radius-xl);
+  color: #f6efe0;
+  background:
+    radial-gradient(80% 160% at 100% 50%, rgba(125, 31, 43, 0.45), transparent 60%),
+    linear-gradient(120deg, #0f3b29, #0a2a1d);
+  box-shadow: 0 12px 30px -16px rgba(5, 30, 20, 0.6);
+}
+.nyear-banner__icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  font-size: 20px;
+  color: #3a2810;
+  background: linear-gradient(180deg, #f5dc9c, #cfa452);
+}
+.nyear-banner__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.nyear-banner__text strong {
+  font-size: var(--ui-text-base);
+  color: #fbf6ea;
+}
+.nyear-banner__text span {
+  font-size: var(--ui-text-xs);
+  color: rgba(246, 239, 224, 0.7);
+}
+html .workspace-shell .nyear-banner .ant-btn.ant-btn-primary {
+  border: 0;
+  border-radius: 999px;
+  font-weight: 700;
+  color: #3a2810;
+  background: linear-gradient(180deg, #f5dc9c, #cfa452);
+  box-shadow: none;
+}
+html .workspace-shell .nyear-banner .ant-btn.ant-btn-primary:not(:disabled):hover {
+  color: #3a2810;
+  background: linear-gradient(180deg, #f8e3ad, #d8ae5c);
+}
+
+/* ------------------------------------------------------------ Obuna tarixi */
+.sub-history__subtitle {
+  margin: -6px 0 var(--ui-space-4);
+  font-size: var(--ui-text-sm);
+  color: var(--text-secondary);
+}
+.sub-history__totals {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--ui-space-3);
+  margin-bottom: var(--ui-space-5);
+}
+.sub-history__totals > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: var(--ui-radius-md);
+  background: var(--lg-fill);
+}
+.sub-history__totals span {
+  font-size: var(--ui-text-xs);
+  color: var(--text-secondary);
+}
+.sub-history__totals strong {
+  font-size: var(--ui-text-lg);
+  font-variant-numeric: tabular-nums;
+}
+.sub-history__totals small {
+  font-size: var(--ui-text-xs);
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.sub-history__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sub-history__item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ui-space-3);
+  padding: 12px 6px;
+  border-radius: var(--ui-radius-md);
+  transition: background-color 0.2s ease;
+}
+.sub-history__item + .sub-history__item {
+  box-shadow: 0 -1px 0 var(--lg-stroke-soft);
+}
+.sub-history__icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  font-size: 17px;
+  color: var(--primary);
+  background: var(--lg-fill);
+}
+.sub-history__item.is-promo .sub-history__icon {
+  color: #3a2810;
+  background: linear-gradient(180deg, #f5dc9c, #cfa452);
+}
+.sub-history__item.is-trial .sub-history__icon,
+.sub-history__item.is-manual .sub-history__icon {
+  color: var(--text-secondary);
+}
+.sub-history__main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.sub-history__main strong {
+  font-size: var(--ui-text-base);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sub-history__main span,
+.sub-history__main small {
+  font-size: var(--ui-text-xs);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.sub-history__side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  white-space: nowrap;
+}
+.sub-history__side strong {
+  font-size: var(--ui-text-base);
+  color: var(--success);
+  font-variant-numeric: tabular-nums;
+}
+.sub-history__side span {
+  font-size: var(--ui-text-xs);
+  color: var(--text-secondary);
+}
+
+/* ----------------------------------------------------- Superadmin kalitlari */
+.nyear-settings__hint {
+  margin: -4px 0 var(--ui-space-4);
+  font-size: var(--ui-text-sm);
+  color: var(--text-secondary);
+}
+.nyear-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ui-space-2);
+}
+.nyear-settings__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ui-space-4);
+  padding: 14px 16px;
+  border-radius: var(--ui-radius-md);
+  background: var(--lg-fill);
+  cursor: pointer;
+}
+.nyear-settings__row > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.nyear-settings__row strong {
+  font-size: var(--ui-text-base);
+}
+.nyear-settings__row small {
+  font-size: var(--ui-text-xs);
+  color: var(--text-secondary);
+}
+
+/* ---------------------------------------------------------------- Moslashuv */
+@media (max-width: 767px) {
+  .nyear-promo {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    padding: 24px 18px 28px;
+    text-align: center;
+  }
+  .nyear-promo__text {
+    align-items: center;
+  }
+  .nyear-promo__eyebrow {
+    align-self: center;
+  }
+  .nyear-promo__cta {
+    justify-content: center;
+  }
+  .nyear-promo__cta .ant-btn {
+    width: 100%;
+  }
+  .nyear-wheel {
+    order: -1;
+    margin-top: 10px;
+  }
+  .sub-history__totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .nyear-banner {
+    flex-wrap: wrap;
+  }
+  .nyear-banner .ant-btn {
+    width: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nyear-wheel__bulbs circle,
+  .nyear-result__badge {
+    animation: none;
+  }
+}

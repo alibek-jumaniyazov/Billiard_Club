@@ -37,6 +37,16 @@ export interface PlatformConfig {
    * Standart VIP — yangi mijoz hamma imkoniyatni ko'rib, keyin tanlasin.
    */
   trialTier: TierCode;
+  /**
+   * Yangi yil bezagi (qor yog'ishi). Superadmin qishda yoqadi; yoqilganda har
+   * bir foydalanuvchi o'zida qorni yoqib-o'chira oladi (sarlavhadagi tugma).
+   */
+  newYearDecor: boolean;
+  /**
+   * Yangi yil aksiyasi — charxpalak. Faqat to'lov qilgan (sinovda bo'lmagan)
+   * klublar uchun, har mavsumda bir marta (subscription/promo.service.ts).
+   */
+  newYearPromo: boolean;
 }
 
 /**
@@ -47,6 +57,8 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
   trialDays: 7,
   expiryReminderDays: [1, 3],
   trialTier: 'vip',
+  newYearDecor: false,
+  newYearPromo: false,
 };
 
 /**
@@ -167,7 +179,11 @@ export class PlatformConfigService {
 
     const trialTier = isTierCode(obj.trialTier) ? obj.trialTier : DEFAULT_PLATFORM_CONFIG.trialTier;
 
-    return { trialDays, expiryReminderDays, trialTier };
+    // Faqat aniq `true` yoqadi — eski yozuvda maydon yo'q bo'lsa o'chiq qoladi
+    const newYearDecor = obj.newYearDecor === true;
+    const newYearPromo = obj.newYearPromo === true;
+
+    return { trialDays, expiryReminderDays, trialTier, newYearDecor, newYearPromo };
   }
 
   private clampInt(raw: unknown, fallback: number, min: number, max: number): number {

@@ -1050,6 +1050,62 @@ export interface PlatformConfig {
   expiryReminderDays: number[];
   /** Sinovdagi klub qaysi tarif darajasida ishlaydi (standart VIP) */
   trialTier: TierCode;
+  /** Yangi yil bezagi (qor) — yoqilsa foydalanuvchi o'zida yoqib-o'chira oladi */
+  newYearDecor: boolean;
+  /** Yangi yil aksiyasi — charxpalak (faqat to'lov qilgan klublar) */
+  newYearPromo: boolean;
+}
+
+/** Charxpalak sektori — faqat ko'rinish (ehtimollar serverda, maxfiy) */
+export interface PromoSegment {
+  code: string;
+  days: number;
+  vip: boolean;
+}
+
+export interface PromoSpinResult {
+  prizeCode: string;
+  days: number;
+  /** WHEEL segmentlari ichidagi tartib raqami (g'ildirak shu sektorda to'xtaydi) */
+  segmentIndex: number;
+  createdAt: string;
+  /** Faqat aylantirish javobida — yangi obuna tugash sanasi */
+  subscriptionEndsAt?: string;
+}
+
+/** GET /subscription/promo */
+export type PromoStatus =
+  | { active: false }
+  | {
+      active: true;
+      campaign: string;
+      eligible: boolean;
+      reason: 'trial' | 'blocked' | null;
+      segments: PromoSegment[];
+      spin: PromoSpinResult | null;
+    };
+
+/** Obuna tarixidagi bitta davr */
+export interface SubscriptionHistoryEntry {
+  id: string;
+  kind: 'trial' | 'plan' | 'promo' | 'manual';
+  startDate: string;
+  endDate: string;
+  days: number;
+  amount: number;
+  createdAt: string;
+  planNameUz: string | null;
+  planNameRu: string | null;
+  tier: TierCode | null;
+  invoiceNumber: string | null;
+  paymentMethod: string | null;
+  prizeCode: string | null;
+  notes: string | null;
+}
+
+export interface SubscriptionHistory {
+  entries: SubscriptionHistoryEntry[];
+  totals: { count: number; days: number; paidDays: number; bonusDays: number; amount: number };
 }
 
 /** Desktop dastur qaysi platforma uchun */

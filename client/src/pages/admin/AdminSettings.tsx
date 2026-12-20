@@ -18,6 +18,8 @@ import dayjs from 'dayjs';
 import { useTranslation } from 'react-i18next';
 import { errorMessage, platformApi } from '../../api';
 import { PageHeader, PageTransition } from '../../components/ui';
+import { SnowflakeIcon } from '../../components/season/SnowToggle';
+import { useNewYear } from '../../context/NewYearContext';
 import { TELEGRAM_EVENTS, type TelegramEvent } from '../../constants';
 import { TOKENS } from '../../theme/tokens';
 import type { PlatformConfig, TierCode } from '../../types';
@@ -47,6 +49,8 @@ const AdminSettings = () => {
   const [config, setConfig] = useState<PlatformConfig | null>(null);
   const [configLoading, setConfigLoading] = useState(true);
   const [configSaving, setConfigSaving] = useState(false);
+  const [seasonSaving, setSeasonSaving] = useState<'newYearDecor' | 'newYearPromo' | null>(null);
+  const { setDecorAllowed } = useNewYear();
   const [configForm] = Form.useForm<{ trialDays: number; trialTier: TierCode; expiryReminderDays?: number[] }>();
 
   useEffect(() => {
@@ -100,6 +104,24 @@ const AdminSettings = () => {
       message.error(errorMessage(err, t('common.error')));
     } finally {
       setSavingKey(null);
+    }
+  };
+
+  /**
+   * Yangi yil kalitlari — darhol saqlanadi (alohida "Saqlash" tugmasisiz).
+   * Bezak o'zgarsa superadminning o'z ekranida ham qor shu zahoti yonadi/o'chadi.
+   */
+  const saveSeason = async (key: 'newYearDecor' | 'newYearPromo', value: boolean) => {
+    setSeasonSaving(key);
+    try {
+      const res = await platformApi.updateConfig({ [key]: value });
+      setConfig(res.data);
+      if (key === 'newYearDecor') setDecorAllowed(res.data.newYearDecor);
+      message.success(t('newYear.saved'));
+    } catch (err) {
+      message.error(errorMessage(err, t('common.error')));
+    } finally {
+      setSeasonSaving(null);
     }
   };
 
@@ -248,6 +270,39 @@ const AdminSettings = () => {
               {t('btn.save')}
             </Button>
           </Form>
+        )}
+      </Card>
+
+      {/* YANGI YIL — bezak (qor) va charxpalak aksiyasi */}
+      <Card
+        title={
+          <span>
+            <span style={{ color: TOKENS.color.gold.base, marginRight: 8 }}><SnowflakeIcon /></span>
+            {t('newYear.settingsTitle')}
+          </span>
+        }
+        style={{ maxWidth: 760, marginBottom: TOKENS.spacing.md }}
+      >
+        <p className="nyear-settings__hint">{t('newYear.settingsHint')}</p>
+        {configLoading ? (
+          <Skeleton active paragraph={{ rows: 2 }} />
+        ) : (
+          <div className="nyear-settings">
+            {(['newYearDecor', 'newYearPromo'] as const).map((key) => (
+              <label key={key} className="nyear-settings__row">
+                <span>
+                  <strong>{t(key === 'newYearDecor' ? 'newYear.decor' : 'newYear.promo')}</strong>
+                  <small>{t(key === 'newYearDecor' ? 'newYear.decorHint' : 'newYear.promoHint')}</small>
+                </span>
+                <Switch
+                  checked={!!config?.[key]}
+                  loading={seasonSaving === key}
+                  disabled={!config}
+                  onChange={(v) => void saveSeason(key, v)}
+                />
+              </label>
+            ))}
+          </div>
         )}
       </Card>
 

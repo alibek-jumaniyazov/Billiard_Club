@@ -2,6 +2,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsDateString,
   IsIn,
   IsInt,
@@ -92,6 +93,16 @@ export class UpdatePlatformConfigDto {
   @IsOptional()
   @IsIn(TIER_CODES)
   trialTier?: TierCode;
+
+  /** Yangi yil bezagi (qor) — foydalanuvchilarga ruxsat beriladi */
+  @IsOptional()
+  @IsBoolean()
+  newYearDecor?: boolean;
+
+  /** Yangi yil aksiyasi (charxpalak) — to'lov qilgan klublar uchun */
+  @IsOptional()
+  @IsBoolean()
+  newYearPromo?: boolean;
 }
 
 /** Klub ma'lumotlari konsolining sahifalash parametrlari */

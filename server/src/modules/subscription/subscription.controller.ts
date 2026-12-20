@@ -4,6 +4,7 @@ import {
   Delete,
   ForbiddenException,
   Get,
+  HttpCode,
   Param,
   ParseIntPipe,
   Post,
@@ -18,6 +19,7 @@ import { UserRole } from '../../entities/enums';
 import { User } from '../../entities/user.entity';
 import { ListMyInvoicesQueryDto, PurchaseDto } from './dto/subscription.dto';
 import { SubscriptionService } from './subscription.service';
+import { PromoService } from './promo.service';
 
 /**
  * Klub egasi (admin) uchun obuna sahifasi API si.
@@ -30,7 +32,10 @@ import { SubscriptionService } from './subscription.service';
 @SkipSubscription()
 @Controller('subscription')
 export class SubscriptionController {
-  constructor(private readonly subscriptionService: SubscriptionService) {}
+  constructor(
+    private readonly subscriptionService: SubscriptionService,
+    private readonly promoService: PromoService,
+  ) {}
 
   /** Obuna holati: muddatlar, qolgan kunlar, joriy/oxirgi faktura, faol tarif */
   @Get()
@@ -57,6 +62,29 @@ export class SubscriptionController {
   async purchase(@CurrentUser() user: User, @Body() dto: PurchaseDto, @Lang() lang: Language) {
     const data = await this.subscriptionService.purchase(this.clubIdOf(user), dto);
     return { success: true, message: t(lang, 'subscription.purchaseCreated'), data };
+  }
+
+  /**
+   * Obuna tarixi: sotib olingan tariflar, aksiya sovg'alari, administrator
+   * qo'shgan muddatlar va bepul sinov — qachon, qancha kunga, qancha summaga.
+   */
+  @Get('history')
+  async history(@CurrentUser() user: User) {
+    return { success: true, data: await this.promoService.history(this.clubIdOf(user)) };
+  }
+
+  /** Yangi yil charxpalagi holati (aksiya o'chiq bo'lsa — { active: false }) */
+  @Get('promo')
+  async promo(@CurrentUser() user: User) {
+    return { success: true, data: await this.promoService.status(this.clubIdOf(user)) };
+  }
+
+  /** Charxpalakni aylantirish — mavsumda bir marta; yutuq obunaga darhol qo'shiladi */
+  @Post('promo/spin')
+  @HttpCode(200)
+  async spin(@CurrentUser() user: User, @Lang() lang: Language) {
+    const data = await this.promoService.spin(this.clubIdOf(user), user.id ?? null);
+    return { success: true, message: t(lang, 'promo.won', { days: data.days }), data };
   }
 
   /** O'z hisob-fakturalari tarixi (sahifalangan) */

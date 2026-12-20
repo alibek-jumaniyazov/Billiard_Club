@@ -23,6 +23,8 @@ import dayjs from 'dayjs';
 import { useTranslation } from 'react-i18next';
 import { errorMessage, subscriptionApi } from '../api';
 import SubscriptionPlans from '../components/subscription/SubscriptionPlans';
+import SubscriptionHistory from '../components/subscription/SubscriptionHistory';
+import NewYearPromoCard from '../components/season/NewYearPromoCard';
 import {
   EmptyState,
   GlassCard,
@@ -69,6 +71,8 @@ const Subscription = () => {
   const platformCurrency = t('common.sum');
 
   const [status, setStatus] = useState<SubscriptionStatus | null>(null);
+  /** Obuna tarixini qayta yuklash uchun hisoblagich */
+  const [historyKey, setHistoryKey] = useState(0);
   const [statusLoading, setStatusLoading] = useState(true);
   const [statusError, setStatusError] = useState(false);
 
@@ -154,7 +158,16 @@ const Subscription = () => {
   /** Xarid/bekor qilishdan keyin holat va tarix yangilanadi */
   const handleChanged = useCallback(async () => {
     await Promise.all([fetchStatus(), fetchInvoices(1)]);
+    setHistoryKey((k) => k + 1);
   }, [fetchStatus, fetchInvoices]);
+
+  // Charxpalakda yutildi: kunlar serverda qo'shilgan — holat, sarlavhadagi
+  // obuna belgisi va tarix yangilanadi
+  const handleWon = useCallback(() => {
+    void fetchStatus();
+    void refreshMe().catch(() => undefined);
+    setHistoryKey((k) => k + 1);
+  }, [fetchStatus, refreshMe]);
 
   const handleCancelInvoice = async (invoice: Invoice) => {
     setCancellingId(invoice.id);
@@ -479,7 +492,10 @@ const Subscription = () => {
 
         {renderHero()}
 
-        <Card>
+        {/* Charxpalak — narx/to'lov emas, bepul kunlar: do'kon ilovasida ham bor */}
+        <NewYearPromoCard onWon={handleWon} />
+
+        <Card style={{ marginTop: 'var(--ui-space-6)' }}>
           <Text type="secondary">{t('subscription.storeNote')}</Text>
         </Card>
       </PageTransition>
@@ -577,6 +593,8 @@ const Subscription = () => {
 
       {renderHero()}
 
+      <NewYearPromoCard onWon={handleWon} />
+
       <SubscriptionPlans
         plans={plans}
         plansError={plansError}
@@ -629,6 +647,8 @@ const Subscription = () => {
           />
         )}
       </Card>
+
+      <SubscriptionHistory reloadKey={historyKey} />
     </PageTransition>
   );
 };
