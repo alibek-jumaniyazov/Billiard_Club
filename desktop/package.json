@@ -1,7 +1,7 @@
 {
   "name": "billiardclub-desktop",
   "productName": "Billiard Club",
-  "version": "1.4.8",
+  "version": "1.5.0",
   "private": true,
   "description": "Billiard Club — klub boshqaruv tizimining desktop (Windows/macOS/Linux) qobig'i",
   "main": "main.js",
@@ -13,7 +13,7 @@
     "pack": "node scripts/sync-bridge.cjs && electron-builder --dir",
     "dist": "node scripts/sync-bridge.cjs && electron-builder",
     "dist:win": "node scripts/sync-bridge.cjs && electron-builder --win",
-    "check": "node --check main.js && node --check preload.js && node --check offline.js && node --check updater.js && node --check security.js && node --check lights.js && node --check cameras.js && node --check scripts/sync-bridge.cjs",
+    "check": "node --check main.js && node --check preload.js && node --check offline.js && node --check updater.js && node --check security.js && node --check lights.js && node --check cameras.js && node --check ffmpeg-install.js && node --check scripts/sync-bridge.cjs",
     "test": "node --test test/*.test.cjs",
     "sync-bridge": "node scripts/sync-bridge.cjs"
   },
@@ -42,6 +42,7 @@
       "security.js",
       "lights.js",
       "cameras.js",
+      "ffmpeg-install.js",
       "bridge-lib/**/*.js"
     ],
     "extraResources": [
@@ -55,6 +56,13 @@
           "ffprobe",
           "LICENSE*",
           "README*"
+        ]
+      },
+      {
+        "from": "tools",
+        "to": "tools",
+        "filter": [
+          "install-ffmpeg.ps1"
         ]
       }
     ],

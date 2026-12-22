@@ -212,7 +212,15 @@ export interface DesktopCamerasStatus {
   encryption: boolean;
   enabled: boolean;
   running: boolean;
-  ffmpeg: { ok: boolean; version: string | null; path: string | null };
+  ffmpeg: {
+    ok: boolean;
+    version: string | null;
+    path: string | null;
+    /** «Avtomatik o'rnatish» tugmasi ishlaydi (Windows, desktop 1.4.9 dan) */
+    installable?: boolean;
+    /** O'rnatish terminali hozir ochiq */
+    installing?: boolean;
+  };
   quotaGb: number;
   storageDir: string;
   agent: {
@@ -239,6 +247,129 @@ export interface DesktopCameraTestResult {
   height: number | null;
 }
 
+/* ---------------------------------------- Avtomatik ulash (tarmoqdan topish, 1.5.0 dan) */
+
+export type DesktopDeviceKind = 'nvr' | 'dvr' | 'camera';
+
+/** Tarmoqda topilgan qurilma (parolsiz ma'lumot) */
+export interface DesktopDiscoveredDevice {
+  ip: string;
+  mac: string | null;
+  /** 'hikvision' | 'dahua' | 'uniview' | 'reolink' | 'tplink' | null */
+  vendor: string | null;
+  kind: DesktopDeviceKind | null;
+  model: string | null;
+  name: string | null;
+  serial: string | null;
+  firmware: string | null;
+  httpPort: number;
+  /** RTSP (554) porti javob berdimi; null — tekshirilmagan (boshqa tarmoqda) */
+  rtspOpen: boolean | null;
+  /** Hikvision: parol qo'yilganmi; null — noma'lum */
+  activated: boolean | null;
+  analogChannels: number | null;
+  digitalChannels: number | null;
+  subnetMask: string | null;
+  gateway: string | null;
+  dhcp: boolean | null;
+  /** Kompyuter tarmog'ida (to'g'ridan-to'g'ri ulanish mumkin) */
+  reachable: boolean;
+  /** Bir xil IP da bir nechta qurilma (masalan, yangi kameralar zavod IP si bilan) */
+  ipConflict: boolean;
+  sources: Array<'sadp' | 'onvif' | 'sweep'>;
+  /** Shu IP bilan allaqachon saqlangan kameralar soni */
+  configured: number;
+}
+
+export interface DesktopScanResult {
+  devices: DesktopDiscoveredDevice[];
+  networks: Array<{ name: string; address: string; prefix: number }>;
+  methods: {
+    sadp: { count: number; error: string | null };
+    onvif: { count: number; error: string | null };
+    sweep: { count: number; checked: number; error: string | null };
+  };
+  durationMs: number;
+}
+
+export interface DesktopStreamInfo {
+  codec: string | null;
+  width: number | null;
+  height: number | null;
+  fps: number | null;
+}
+
+/** Qurilma kanali (NVR da — ulangan kamera; kamerada — o'zi) */
+export interface DesktopDeviceChannel {
+  /** RTSP kanal raqami (/Streaming/Channels/{channel}01) */
+  channel: number;
+  name: string;
+  online: boolean | null;
+  sourceIp: string | null;
+  model: string | null;
+  main: DesktopStreamInfo | null;
+  sub: DesktopStreamInfo | null;
+  /** Shu kanal allaqachon qo'shilgan bo'lsa — o'sha kamera */
+  saved: { id: string; name: string; stream: 'main' | 'sub'; tableIds: number[] } | null;
+}
+
+export type DesktopInspectErrorCode =
+  | 'unreachable'
+  | 'refused'
+  | 'timeout'
+  | 'auth'
+  | 'locked'
+  | 'forbidden'
+  | 'not_activated'
+  | 'not_hikvision'
+  | 'bad_response'
+  | 'too_large';
+
+export interface DesktopInspectResult {
+  host: string;
+  ok: boolean;
+  error: { code: DesktopInspectErrorCode | string; message: string; retryLoginTime: number | null; unlockSeconds: number | null } | null;
+  /** Asosiy jarayondagi ulanish raqami (parol sahifaga qaytmaydi) */
+  session: string | null;
+  device: {
+    host: string;
+    httpPort: number;
+    rtspPort: number;
+    kind: DesktopDeviceKind;
+    model: string | null;
+    name: string | null;
+    serial: string | null;
+    mac: string | null;
+    firmware: string | null;
+    loginChecked: boolean;
+  } | null;
+  channels: DesktopDeviceChannel[];
+}
+
+export interface DesktopPreviewResult {
+  ok: boolean;
+  jpeg: string | null;
+  via: 'isapi' | 'rtsp' | null;
+  error: string | null;
+}
+
+export interface DesktopRtspCheck {
+  ok: boolean;
+  error: string | null;
+  code: 'ffmpeg' | 'rtsp' | null;
+  codec: string | null;
+  width: number | null;
+  height: number | null;
+}
+
+export interface DesktopAddManyItem {
+  session: string;
+  channel: number;
+  name: string;
+  stream: 'main' | 'sub';
+  tableIds: number[];
+}
+
 export interface DesktopCamerasBridge {
   status: () => Promise<DesktopCamerasStatus>;
   enable: (token: string) => Promise<DesktopCamerasStatus>;
@@ -250,9 +381,21 @@ export interface DesktopCamerasBridge {
   test: (camera: DesktopCameraInput, password: string | null) => Promise<DesktopCameraTestResult>;
   chooseFfmpeg: () => Promise<DesktopCamerasStatus>;
   detectFfmpeg: () => Promise<DesktopCamerasStatus>;
+  /** FFmpeg ni avtomatik o'rnatish: terminal oynasida winget (1.4.9 dan). Oyna yopilgach — yakuniy holat */
+  installFfmpeg?: (lang: 'uz' | 'ru') => Promise<DesktopCamerasStatus>;
   setQuota: (gb: number) => Promise<DesktopCamerasStatus>;
   openFolder: () => Promise<boolean>;
   onStatus: (cb: (status: DesktopCamerasStatus) => void) => () => void;
+  /** Avtomatik ulash (1.5.0 dan; eski dasturda yo'q) */
+  scan?: () => Promise<DesktopScanResult>;
+  inspect?: (params: {
+    targets: Array<{ host: string; httpPort?: number }>;
+    username: string;
+    password: string;
+  }) => Promise<{ results: DesktopInspectResult[] }>;
+  preview?: (session: string, channel: number) => Promise<DesktopPreviewResult>;
+  verifyRtsp?: (session: string, channel: number, stream: 'main' | 'sub') => Promise<DesktopRtspCheck>;
+  addMany?: (items: DesktopAddManyItem[]) => Promise<{ added: number; updated: number; status: DesktopCamerasStatus }>;
 }
 
 export interface DesktopBridge {

@@ -162,6 +162,34 @@ test('FFmpeg topiladi: muhit o‘zgaruvchisi va PATH', () => {
   }
 });
 
+test('FFmpeg topiladi: WinGet — foydalanuvchi va butun kompyuter uchun o‘rnatilgan', { skip: process.platform !== 'win32' }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ffw-'));
+  try {
+    // winget paketi: <ildiz>\Packages\Gyan.FFmpeg.Essentials_...\ffmpeg-<versiya>-essentials_build\bin
+    const packages = (root) => path.join(root, 'Packages');
+    const bin = (root) => path.join(packages(root), 'Gyan.FFmpeg.Essentials_Microsoft.Winget.Source_8wekyb3d8bbwe', 'ffmpeg-9.0.2-essentials_build', 'bin');
+    const machineRoot = path.join(dir, 'pf', 'WinGet');
+    fs.mkdirSync(bin(machineRoot), { recursive: true });
+    fs.writeFileSync(path.join(bin(machineRoot), 'ffmpeg.exe'), '');
+    fs.writeFileSync(path.join(bin(machineRoot), 'ffprobe.exe'), '');
+    // Packages ichidagi «ffmpeg» nomli oddiy fayl qidiruvni to'xtatmaydi (alifboda oldin keladi)
+    fs.writeFileSync(path.join(packages(machineRoot), 'ffmpeg-notes.txt'), '');
+    const machine = findFfmpeg({ env: { PATH: '', ProgramFiles: path.join(dir, 'pf') }, platform: 'win32' });
+    assert.equal(machine.ffmpeg, path.join(bin(machineRoot), 'ffmpeg.exe'));
+    assert.equal(machine.ffprobe, path.join(bin(machineRoot), 'ffprobe.exe'));
+
+    // Foydalanuvchi uchun o'rnatilgani (LOCALAPPDATA\Microsoft\WinGet) birinchi tekshiriladi
+    const userRoot = path.join(dir, 'la', 'Microsoft', 'WinGet');
+    fs.mkdirSync(bin(userRoot), { recursive: true });
+    fs.writeFileSync(path.join(bin(userRoot), 'ffmpeg.exe'), '');
+    const user = findFfmpeg({ env: { PATH: '', LOCALAPPDATA: path.join(dir, 'la'), ProgramFiles: path.join(dir, 'pf') }, platform: 'win32' });
+    assert.equal(user.ffmpeg, path.join(bin(userRoot), 'ffmpeg.exe'));
+    assert.equal(user.ffprobe, null, 'ffprobe yonida bo‘lmasa — null');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('disk chegarasi: joy kam bo‘lsa yangi videolar saqlanadi, juda to‘lsa yozuv to‘xtaydi', async () => {
   const { CameraAgent, CRITICAL_FREE_BYTES, STOP_FREE_BYTES, FRESH_KEEP_MS } = require('../lib/cameras/agent');
   const storageDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cam-disk-'));

@@ -18,6 +18,8 @@ interface CameraEditorProps {
   open: boolean;
   /** null — yangi kamera */
   camera: DesktopCamera | null;
+  /** Yangi kamera uchun tayyor qiymatlar (avtomatik qidiruvda topilgan qurilma) */
+  preset?: { vendor: string; host: string } | null;
   vendors: DesktopCamerasStatus['vendors'];
   tables: BilliardTable[];
   hub: DesktopCamerasBridge;
@@ -45,7 +47,7 @@ const RTSP_VENDORS = new Set(['hikvision', 'dahua', 'uniview', 'reolink', 'tplin
  * uzatiladi va u yerda shifrlanadi; sahifa saqlangan parolni hech qachon ko'rmaydi.
  * «Ulanishni sinash» — kameradan bitta kadr: to'g'ri kamera va to'g'ri stol ekanini ko'rish uchun.
  */
-const CameraEditor = ({ open, camera, vendors, tables, hub, onClose, onSaved }: CameraEditorProps) => {
+const CameraEditor = ({ open, camera, preset = null, vendors, tables, hub, onClose, onSaved }: CameraEditorProps) => {
   const { t } = useTranslation();
   const { message } = App.useApp();
   const [form] = Form.useForm<FormValues>();
@@ -79,8 +81,19 @@ const CameraEditor = ({ open, camera, vendors, tables, hub, onClose, onSaved }: 
             url: camera.url,
             tableIds: camera.tableIds,
           }
-        : { vendor: 'hikvision', name: '', host: '', port: 554, channel: 1, stream: 'sub', username: 'admin', password: '', url: '', tableIds: [] },
-    [camera],
+        : {
+            vendor: preset?.vendor ?? 'hikvision',
+            name: '',
+            host: preset?.host ?? '',
+            port: (preset && vendors.find((v) => v.id === preset.vendor)?.port) || 554,
+            channel: 1,
+            stream: 'sub',
+            username: 'admin',
+            password: '',
+            url: '',
+            tableIds: [],
+          },
+    [camera, preset, vendors],
   );
 
   const portOf = (id: string) => vendors.find((v) => v.id === id)?.port ?? 554;

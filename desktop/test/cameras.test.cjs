@@ -100,4 +100,8 @@ test('preload: faqat ma’lum maydonlar o‘tadi, parol alohida', async () => {
   assert.equal(invoked.at(-1).payload.password, null, 'parol berilmasa — null (saqlangan parol faqat manzil o‘zgarmagan bo‘lsa)');
   await desktopApi.cameras.enable(12345);
   assert.deepEqual(invoked.at(-1), { channel: 'billiardclub:cameras:enable', payload: { token: '12345' } });
+  await desktopApi.cameras.installFfmpeg('ru');
+  assert.deepEqual(invoked.at(-1), { channel: 'billiardclub:cameras:install-ffmpeg', payload: { lang: 'ru' } });
+  await desktopApi.cameras.installFfmpeg('ru" & calc.exe');
+  assert.deepEqual(invoked.at(-1).payload, { lang: 'uz' }, 'FFmpeg o‘rnatishga sahifadan faqat ro‘yxatdagi til o‘tadi');
 });

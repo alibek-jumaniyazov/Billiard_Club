@@ -16,6 +16,9 @@
 - Videoni **saytning o'zida** ham ko'rish mumkin: **O'yinlar tarixi → o'yin → «Videoni ko'rish»** — pleyer
   (oldinga-orqaga o'tkazish, to'liq ekran, qismlar va keyingi qismga o'zi o'tish). Telefon va kompyuterda.
 - Kassirga qo'shimcha ish yo'q: hammasi o'yinni boshlash/yakunlash tugmalariga bog'langan.
+- Ulash oson: dastur (1.5.0 dan) tarmoqdagi Hikvision NVR/DVR va kameralarni **o'zi topadi**. Admin faqat
+  login/parolni yozadi, kanallarni suratiga qarab stollarga biriktiradi va **hammasini bir yo'la** qo'shadi
+  (4.1-bo'lim).
 - Funksiya **beta** va **ixtiyoriy**: superadmin yoqmaguncha hech kimga ko'rinmaydi. Kameradagi har qanday
   xato (kamera o'chgan, internet uzilgan, disk to'lgan) **hech qachon** o'yin hisobiga, to'lovga yoki
   kassaga ta'sir qilmaydi.
@@ -58,7 +61,7 @@
 |---|---|
 | Klub kompyuteri | Windows 10/11, Billiard Club kompyuter dasturining **kameralar bo'limi bor yangi versiyasi**. Kassa kompyuterining o'zi bo'lishi mumkin. Ish vaqtida yoqiq turishi kerak. |
 | Kameralar | IP kamera yoki NVR/DVR, kompyuter bilan **bitta lokal tarmoqda**, RTSP yoqilgan. |
-| FFmpeg | Bepul dastur. O'rnatish: `winget install -e --id Gyan.FFmpeg.Essentials` (dastur o'zi topadi). |
+| FFmpeg | Bepul dastur. Kameralar sahifasidagi **«Avtomatik o'rnatish»** tugmasi o'zi o'rnatadi (dastur 1.4.9 dan). Qo'lda: `winget install -e --id Gyan.FFmpeg.Essentials --source winget --accept-source-agreements --accept-package-agreements` (dastur o'zi topadi). |
 | Disk | Kamera boshiga 1 soat yozuv ≈ 0,2–0,5 GB (qo'shimcha oqim, H.264). Videolar uchun ajratiladigan joy sozlanadi (20–2000 GB, standart 100 GB). |
 | Internet | Faqat video yuborilganda ishlatiladi (bir qism ≤ 45 MB). |
 
@@ -104,14 +107,65 @@ Har qanday RTSP kamera. Mashhur brendlar uchun manzil o'zi tuziladi:
 2. Klub kompyuteriga Billiard Club dasturining yangi versiyasini o'rnating va admin sifatida kiring.
 3. **Kameralar** → **«Shu kompyuterni yozuvchi qilish»**. Ulanish kaliti ekranga chiqmaydi — u faqat
    Windows shifrlash xizmati (DPAPI) bilan shu kompyuterda saqlanadi.
-4. FFmpeg topilmasa — sahifadagi buyruqni nusxalab PowerShell'da bajaring, keyin **«Qayta tekshirish»**
-   (yoki `ffmpeg.exe` ni qo'lda tanlang).
-5. **«Kamera qo'shish»**: brend, IP, port, kanal, oqim (*qo'shimcha* tavsiya), login/parol va kamera
-   ko'radigan **stollar** (bitta kamera bir nechta stolni ko'rishi mumkin). **«Ulanishni sinash»** → **Saqlash**.
+4. FFmpeg topilmasa — **«Avtomatik o'rnatish»** ni bosing: terminal oynasi ochiladi va winget FFmpeg ni
+   o'zi o'rnatadi (internet tezligiga qarab 1–10 daqiqa, administrator huquqi kerak emas). Muvaffaqiyatli
+   bo'lsa oyna o'zi yopiladi va dastur FFmpeg ni o'zi topadi; xato bo'lsa oynada sababi yoziladi.
+   Tugma yo'q bo'lsa (eski dastur) — sahifadagi buyruqni nusxalab PowerShell'da bajaring, keyin
+   **«Qayta tekshirish»** (yoki `ffmpeg.exe` ni qo'lda tanlang).
+5. Kameralarni ulang — eng osoni **«Avtomatik ulash»** (4.1-bo'lim). Qo'lda: **«Kamera qo'shish»** —
+   brend, IP, port, kanal, oqim (*qo'shimcha* tavsiya), login/parol va kamera ko'radigan **stollar**
+   (bitta kamera bir nechta stolni ko'rishi mumkin). **«Ulanishni sinash»** → **Saqlash**.
 6. Avval **«Sinov kamerasi»** bilan tekshirib ko'rish mumkin: o'yin boshlang → 1–2 daqiqadan keyin yakunlang →
    chekdagi kodni botga yuboring.
 7. Sozlamalar: **Video yozish** (o'chirilsa yangi o'yinlar yozilmaydi), **Saqlash muddati** (1–90 kun,
    standart 7), **videolar uchun joy** (shu kompyuterda).
+
+### 4.1. Avtomatik ulash (desktop 1.5.0 dan)
+
+Shu kompyuterda hali kamera bo'lmasa, **Kameralar** sahifasini ochishingiz bilan usta o'zi ochiladi va
+tarmoqni tekshiradi. Keyin ham **Kameralar → «Avtomatik ulash»** tugmasi bilan ochish mumkin. Qo'llanma
+(ulanish sxemasi, tayyorgarlik, muammolar) ustaning o'zida turadi.
+
+**Odatiy sxema:** kameralar → PoE kommutator → router ← NVR va kassa kompyuteri. Kameralar NVR ning
+orqasidagi PoE portlarga ulangan bo'lsa, ular NVR ning ichki tarmog'ida bo'ladi. Bunday holda dastur
+ularni **NVR orqali** oladi (`rtsp://NVR:554/Streaming/Channels/101`, `102`, `201` ...), shuning uchun
+hamma kamera bitta parol bilan ulanadi.
+
+1. **Qidirish** (3–5 soniya, parolsiz). Uch usul bir vaqtda ishlaydi:
+   - Hikvision SADP (UDP 37020): model, MAC, faollashtirilganmi, kanallar soni. Qurilma boshqa IP
+     tarmoqda bo'lsa ham topiladi.
+   - ONVIF WS-Discovery (UDP 3702): boshqa brendlar ham topiladi.
+   - Kompyuter tarmog'idagi (/24) manzillarda RTSP porti (554) tekshiriladi. Bu usul multicast
+     yopilgan tarmoqda ham ishlaydi.
+
+   Ro'yxatda videoregistrator (NVR/DVR) birinchi turadi va o'zi tanlanadi. Belgilar:
+   - **Faollashtirilmagan** — qurilmaga hali parol qo'yilmagan.
+   - **Boshqa tarmoqda** — dastur qurilmaga mos IP taklif qiladi.
+   - **IP to'qnashuvi** — bir nechta yangi kamera bir xil zavod IP sida.
+   - **Qo'shilgan: N** — shu qurilmadan allaqachon qo'shilgan kameralar soni.
+
+   Hikvision bo'lmagan qurilmada **«Qo'lda qo'shish»** tugmasi turadi: oyna brend va IP bilan to'ldirilgan
+   holda ochiladi. Ro'yxatda yo'q qurilmani IP manzili bilan qo'shish mumkin.
+2. **Ulanish**: NVR (yoki kamera) ning login/paroli. Parol har qurilmaga **bitta so'rov** bilan
+   tekshiriladi (Hikvision ISAPI, Digest). Xato bo'lsa qolgan urinishlar soni ko'rsatiladi. Qurilma
+   «bloklandim» desa, blok tugaguncha unga qayta murojaat qilinmaydi. Dastur qurilmadan model, RTSP
+   portini va kanallarni o'qiydi: nomi, onlayn/oflayn, kamera IP si, kodek va o'lcham.
+3. **Stollar**: har kanalning surati chiqadi. Qaysi stolni ko'rsatishiga qarab stol(lar)ni tanlang.
+   - Kanal nomida stol bo'lsa («Stol 3», «3-stol», «Table 3»), stol o'zi taklif qilinadi.
+   - **«Tartib bo'yicha biriktirish»**: 1-kanal → 1-stol, 2-kanal → 2-stol va hokazo.
+   - Oflayn kanal va NVR orqali allaqachon bor kamera tanlanmaydi.
+   - Bitta stol ikki kameraga tanlansa, saqlash to'xtaydi.
+   - H.265 oqimlar ogohlantirish bilan belgilanadi.
+   - FFmpeg bo'lsa, har qurilmada video oqimi (RTSP) haqiqatan ochilishi tekshiriladi. Yozuv aynan shu
+     yo'l bilan ishlaydi.
+4. **«N ta kamerani qo'shish»**: hammasi bir yo'la saqlanadi. Avval qo'shilgan kanal yangilanadi,
+   takror yaratilmaydi.
+
+**Xavfsizlik.** Usta qurilma sozlamalarini **o'zgartirmaydi**: faqat GET so'rovlar yuboradi, faollashtirmaydi,
+IP ni ham, kodekni ham almashtirmaydi. Parol:
+- faqat lokal tarmoq manzillariga va faqat qat'iy ISAPI yo'llariga yuboriladi;
+- dastur xotirasidagi ulanish sessiyasida turadi va sahifaga qaytmaydi;
+- saqlanganda Windows DPAPI bilan shifrlanadi.
 
 ---
 
@@ -242,9 +296,16 @@ Telegram orqali berish o'chiq bo'ladi.
 | Belgi | Sabab va yechim |
 |---|---|
 | Kamera «Ulanmagan» | IP/port xato, kamera boshqa tarmoqda yoki RTSP o'chiq. Kompyuterdan `ping <IP>` va kamera veb-panelini tekshiring. |
+| Avtomatik qidiruv hech narsa topmadi | Kompyuter va NVR bitta routerga ulanganini, kabel va kommutator chiroqlarini tekshiring. Windows «Brandmauer» oynasi chiqsa, «Ruxsat berish» ni bosing, keyin «Qayta qidirish». Bo'lmasa NVR IP sini qo'lda yozing (NVR monitori → Sozlamalar → Tarmoq). |
+| «Boshqa tarmoqda» | NVR/kamera IP si kompyuter tarmog'iga mos emas. NVR menyusida (Tarmoq → TCP/IP) usta taklif qilgan IP ni qo'ying yoki DHCP ni yoqing. |
+| «Faollashtirilmagan» | Qurilmaga parol qo'yilmagan: NVR monitorida yoki Hikvision SADP dasturida faollashtiring. NVR ning PoE portiga ulangan kamerani NVR o'zi faollashtiradi. |
+| «Qurilma bloklangan» | Parol ko'p marta noto'g'ri kiritilgan: 30 daqiqa kuting yoki NVR ni o'chirib-yoqing. Usta blok tugaguncha qayta urinmaydi. |
+| Kanal «Oflayn» | Kamera NVR ga ulanmagan yoki kamera paroli NVR dagidan farq qiladi (NVR menyusi → Kamera). |
 | «Login yoki parol noto'g'ri» | Kamera foydalanuvchisi/parolini tekshiring; Hikvision'da ko'p xato urinishdan keyin foydalanuvchi vaqtincha bloklanadi. |
 | HEVC ogohlantirishi | Kamerada qo'shimcha oqimni H.264 ga o'tkazing (3-bo'lim). |
-| «FFmpeg topilmadi» | `winget install -e --id Gyan.FFmpeg.Essentials`, keyin «Qayta tekshirish». |
+| «FFmpeg topilmadi» | «Avtomatik o'rnatish» tugmasi, yoki `winget install -e --id Gyan.FFmpeg.Essentials --source winget --accept-source-agreements --accept-package-agreements`, keyin «Qayta tekshirish». |
+| Terminalda «msstore … 0x8a150044» | Microsoft Store manbasi shu kompyuterda ishlamaydi — FFmpeg uchun u kerak emas. Buyruqda `--source winget` bo'lsin (dasturdagi buyruqda bor). Paket nomi aynan `Gyan.FFmpeg.Essentials` (nuqtalar bilan, `-e` da katta-kichik harf ham muhim) — qo'lda yozmasdan nusxalang. |
+| Terminalda «winget yo'q» | Windows'da «App Installer» yo'q (eski Windows 10). ffmpeg.org → Download → Windows → gyan.dev dan `ffmpeg-release-essentials.zip` ni yuklab oching va dasturda «ffmpeg.exe ni tanlash» orqali `bin\ffmpeg.exe` ni ko'rsating. |
 | «Diskda joy kam» / «Diskda joy qolmadi» | Kompyuterdagi keraksiz fayllarni o'chiring; videolar uchun ajratilgan joyni yoki saqlash muddatini kamaytiring. |
 | Bot javob bermayapti | `npm run replay:telegram:setup -- https://API_DOMENINGIZ` ni qayta bajaring; `.env` dagi `REPLAY_*` qiymatlarini tekshiring. |
 | Bot «tayyorlanmoqda» deb uzoq kutyapti | Yozuvchi kompyuter oflayn yoki internet sekin — kompyuter yoqilishi bilan video yuboriladi. |

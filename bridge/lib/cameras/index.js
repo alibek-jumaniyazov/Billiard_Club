@@ -10,6 +10,8 @@ const { CameraRecorder } = require('./recorder');
 const cameraUrl = require('./camera-url');
 const ffmpeg = require('./ffmpeg');
 const segments = require('./segments');
+const discovery = require('./discovery');
+const hikvision = require('./hikvision');
 
 module.exports = {
   CameraAgent,
@@ -26,4 +28,12 @@ module.exports = {
   ffmpegVersion: ffmpeg.ffmpegVersion,
   snapshot: ffmpeg.snapshot,
   segments,
+  // Avtomatik ulash: tarmoqdan topish va Hikvision qurilmasini o'rganish
+  discovery,
+  hikvision,
+  scanNetwork: discovery.scanNetwork,
+  isLanTarget: discovery.isLanTarget,
+  localNetworks: discovery.localNetworks,
+  inspectDevice: hikvision.inspectDevice,
+  fetchPicture: hikvision.fetchPicture,
 };

@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Alert, App, Button, Card, Popconfirm, Select, Skeleton, Switch, Tag, Typography } from 'antd';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Alert, App, Button, Card, Popconfirm, Select, Skeleton, Space, Switch, Tag, Typography } from 'antd';
 import {
   CameraOutlined,
   CheckCircleFilled,
   DeleteOutlined,
   DesktopOutlined,
   DisconnectOutlined,
+  DownloadOutlined,
   EditOutlined,
   FolderOpenOutlined,
   HddOutlined,
@@ -15,6 +16,7 @@ import {
   ReloadOutlined,
   SafetyCertificateOutlined,
   SendOutlined,
+  ThunderboltOutlined,
   VideoCameraOutlined,
   WarningFilled,
 } from '@ant-design/icons';
@@ -36,13 +38,18 @@ import {
 import { formatDateTime } from '../utils/format';
 import { setCameraBetaCache } from '../hooks/useCameraBeta';
 import CameraEditor from './cameras/CameraEditor';
+import CameraWizard from './cameras/CameraWizard';
+import { setupHubOf } from '../utils/cameraSetup';
 import '../styles/cameras.css';
 
 const { Title, Text, Paragraph } = Typography;
 
 const OVERVIEW_REFRESH_MS = 15_000;
 const QUOTA_OPTIONS = [20, 50, 100, 200, 500, 1000, 2000];
-const WINGET_COMMAND = 'winget install -e --id Gyan.FFmpeg.Essentials';
+/** Desktop dasturdagi «Avtomatik o'rnatish» ham aynan shu buyruqni bajaradi (desktop/tools/install-ffmpeg.ps1).
+ *  `--source winget`: Microsoft Store manbasi ba'zi kompyuterlarda 0x8a150044 xatosini beradi, FFmpeg u yerda yo'q. */
+const WINGET_COMMAND =
+  'winget install -e --id Gyan.FFmpeg.Essentials --source winget --accept-source-agreements --accept-package-agreements';
 
 const LIVE_TAG: Record<CameraLiveState, { color: string; key: string }> = {
   recording: { color: 'red', key: 'cameras.statusRecording' },
@@ -119,10 +126,12 @@ const CameraRow = ({ name, vendorLabel, host, tableNames, live, codec, error, ac
  * Brauzerda — faqat holat va sozlamalar; kamera qo'shish desktop dasturda (parollar shu yerda shifrlanadi).
  */
 const Cameras = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { message, modal } = App.useApp();
   const hub = desktopCameras();
   const oldDesktop = isDesktop() && !hub;
+  /** Avtomatik ulash (desktop 1.5.0 dan) */
+  const setupHub = useMemo(() => setupHubOf(hub), [hub]);
 
   const [overview, setOverview] = useState<CamerasOverview | null>(null);
   const [loading, setLoading] = useState(true);
@@ -130,7 +139,12 @@ const Cameras = () => {
   const [desktop, setDesktop] = useState<DesktopCamerasStatus | null>(null);
   const [tables, setTables] = useState<BilliardTable[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
-  const [editor, setEditor] = useState<{ open: boolean; camera: DesktopCamera | null }>({ open: false, camera: null });
+  const [editor, setEditor] = useState<{ open: boolean; camera: DesktopCamera | null; preset?: { vendor: string; host: string } | null }>({
+    open: false,
+    camera: null,
+  });
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const wizardShown = useRef(false);
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
@@ -262,6 +276,17 @@ const Cameras = () => {
   const removeCamera = (camera: DesktopCamera) =>
     hub && hubAction(`remove:${camera.id}`, () => hub.remove(camera.id));
 
+  /** FFmpeg ni avtomatik o'rnatish: desktop terminal oynasini ochadi, oyna yopilgach yakuniy holat keladi */
+  const installFfmpeg = async () => {
+    const install = hub?.installFfmpeg;
+    if (!install) return;
+    const status = await run('installFfmpeg', () => install(i18n.language === 'ru' ? 'ru' : 'uz'));
+    if (!status) return;
+    setDesktop(status);
+    if (status.ffmpeg.ok) message.success(t('cameras.ffmpegInstallDone'));
+    else message.warning(t('cameras.ffmpegInstallFailed'), 10);
+  };
+
   /* ------------------------------------------------------------- render */
 
   const steps = [
@@ -276,9 +301,34 @@ const Cameras = () => {
     : agent?.status.ffmpeg
       ? { ok: agent.status.ffmpeg.ok, version: agent.status.ffmpeg.version ?? null }
       : null;
+  const canInstallFfmpeg = typeof hub?.installFfmpeg === 'function' && desktop?.ffmpeg.installable === true;
+  const ffmpegInstalling = busy === 'installFfmpeg' || desktop?.ffmpeg.installing === true;
   const recorderOnline = thisPc ? !!desktop?.agent?.connected : !!agent?.online;
   const uploads = thisPc ? desktop?.agent?.uploads : null;
   const desktopCams = thisPc ? desktop?.cameras ?? [] : [];
+  const canWizard = thisPc && !!setupHub && !!desktop?.encryption;
+
+  // Birinchi kirish: shu kompyuterda kamera yo'q bo'lsa — usta o'zi ochiladi va tarmoqni qidiradi
+  useEffect(() => {
+    if (wizardShown.current || !canWizard || !desktop || desktop.cameras.length > 0) return;
+    wizardShown.current = true;
+    setWizardOpen(true);
+  }, [canWizard, desktop]);
+
+  const wizardCard = canWizard && wizardOpen && setupHub && (
+    <CameraWizard
+      hub={setupHub}
+      tables={tables}
+      ffmpegOk={!!desktop?.ffmpeg.ok}
+      autoStart
+      onSaved={(status) => {
+        setDesktop(status);
+        void load(true);
+      }}
+      onClose={() => setWizardOpen(false)}
+      onManualAdd={(preset) => setEditor({ open: true, camera: null, preset })}
+    />
+  );
   const serverCams: CameraAgentCamera[] = !thisPc ? agent?.status.cameras ?? [] : [];
 
   const recorderCard = (agent?.connected || thisPc) && (
@@ -321,10 +371,26 @@ const Cameras = () => {
             message={t('cameras.ffmpegMissing')}
             description={
               <div className="cam-ffmpeg">
-                <Text type="secondary">{t('cameras.ffmpegMissingText')}</Text>
-                <Text code copyable className="cam-ffmpeg__cmd">
-                  {WINGET_COMMAND}
+                <Text type="secondary">
+                  {t(canInstallFfmpeg ? 'cameras.ffmpegMissingTextAuto' : 'cameras.ffmpegMissingText')}
                 </Text>
+                <div className="cam-ffmpeg__row">
+                  <Text code copyable className="cam-ffmpeg__cmd">
+                    {WINGET_COMMAND}
+                  </Text>
+                  {canInstallFfmpeg && (
+                    <Button
+                      type="primary"
+                      size="small"
+                      icon={<DownloadOutlined />}
+                      loading={ffmpegInstalling}
+                      onClick={() => void installFfmpeg()}
+                    >
+                      {ffmpegInstalling ? t('cameras.ffmpegInstalling') : t('cameras.ffmpegInstall')}
+                    </Button>
+                  )}
+                </div>
+                {ffmpegInstalling && <Text type="secondary">{t('cameras.ffmpegInstallHint')}</Text>}
                 <div className="cam-actions">
                   <Button
                     size="small"
@@ -437,19 +503,35 @@ const Cameras = () => {
       }
       extra={
         thisPc && hub ? (
-          <Button
-            type="primary"
-            size="small"
-            icon={<PlusOutlined />}
-            disabled={!desktop?.encryption}
-            onClick={() => setEditor({ open: true, camera: null })}
-          >
-            {t('cameras.addCamera')}
-          </Button>
+          <Space size={8} wrap>
+            {setupHub && (
+              <Button
+                size="small"
+                icon={<ThunderboltOutlined />}
+                disabled={!desktop?.encryption || wizardOpen}
+                onClick={() => {
+                  wizardShown.current = true;
+                  setWizardOpen(true);
+                }}
+              >
+                {t('cameras.wiz_open')}
+              </Button>
+            )}
+            <Button
+              type="primary"
+              size="small"
+              icon={<PlusOutlined />}
+              disabled={!desktop?.encryption}
+              onClick={() => setEditor({ open: true, camera: null })}
+            >
+              {t('cameras.addCamera')}
+            </Button>
+          </Space>
         ) : null
       }
     >
       {thisPc && desktop && !desktop.encryption && <Alert type="error" showIcon message={t('cameras.encryptionMissing')} />}
+      {thisPc && hub && !setupHub && <Alert type="info" showIcon message={t('cameras.wiz_updateDesktop')} />}
       {!thisPc && <Text type="secondary" className="cam-card__hint">{t('cameras.camerasElsewhere')}</Text>}
       {thisPc && desktopCams.length === 0 && (
         <div className="cam-empty">
@@ -594,6 +676,7 @@ const Cameras = () => {
             )}
 
             {recorderCard}
+            {wizardCard}
             {camerasCard}
           </div>
 
@@ -679,6 +762,7 @@ const Cameras = () => {
         <CameraEditor
           open={editor.open}
           camera={editor.camera}
+          preset={editor.preset ?? null}
           vendors={desktop.vendors}
           tables={tables}
           hub={hub}

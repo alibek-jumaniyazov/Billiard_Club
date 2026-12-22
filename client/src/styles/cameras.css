@@ -48,6 +48,9 @@
 .cam-muted { color: var(--text-tertiary); }
 .cam-ffmpeg { display: flex; flex-direction: column; gap: 8px; }
 .cam-ffmpeg__cmd { font-size: 12px; word-break: break-all; }
+/* Buyruq (nusxalash bilan) va yonida «Avtomatik o'rnatish»; tor ekranda tugma pastga tushadi */
+.cam-ffmpeg__row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cam-ffmpeg__row .cam-ffmpeg__cmd { flex: 1 1 260px; min-width: 0; }
 
 /* Kameralar ro'yxati */
 .cam-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -159,4 +162,86 @@
   .game-video__rec { animation: none; }
   .game-video__play,
   .game-video__progress > span { transition: none; }
+}
+
+/* Avtomatik ulash ustasi: qidirish -> ulanish -> stollar -> tayyor; yonida — qo'llanma */
+.cam-wizard { border-color: var(--gold-line); }
+.cam-wizard__subtitle { font-size: 13px; }
+.cam-wizard__prereq { display: flex; flex-wrap: wrap; gap: 6px; }
+.cam-wizard__prereq .ant-tag { margin-inline-end: 0; }
+.cam-wizard__steps { padding: 4px 0; }
+.cam-wizard__phase { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.cam-wizard__scanning { display: flex; align-items: center; gap: 14px; padding: 22px 14px; border: 1px dashed var(--border-base); border-radius: 12px; }
+.cam-wizard__scanning > div { display: flex; flex-direction: column; gap: 2px; }
+.cam-wizard__summary { display: flex; flex-direction: column; gap: 2px; }
+.cam-wizard__summary h5 { margin: 0; }
+.cam-wizard__summary .ant-typography-secondary, .cam-wizard__hint { font-size: 13px; }
+.cam-wizard__manual { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; }
+.cam-wizard__actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.cam-wizard__actions > :only-child { margin-inline-start: auto; }
+.cam-wizard__chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cam-wizard__chips .ant-tag { margin-inline-end: 0; }
+.cam-wizard__form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 0 12px; align-items: end; }
+.cam-wizard__form .ant-form-item { margin-bottom: 0; }
+.cam-wizard__lock { font-size: 12px; }
+.cam-wizard__device { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg2); min-width: 0; }
+.cam-wizard__rtsp { display: inline-block; margin-top: 2px; font-size: 13px; }
+.cam-wizard__toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.cam-wizard__result { padding: 8px 0 0; }
+.cam-wizard__result .ant-result-icon { margin-bottom: 12px; }
+.cam-wizard__next { margin: 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 4px; }
+
+.cam-devices { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.cam-device { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg2); min-width: 0; transition: border-color .15s ease; }
+.cam-device.is-selected { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+.cam-device.is-disabled { background: transparent; border-style: dashed; }
+.cam-device .ant-checkbox-wrapper { margin-top: 9px; }
+.cam-device__icon { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: var(--bg3); color: var(--text-secondary); font-size: 16px; }
+.cam-device__main { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.cam-device__title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.cam-device__title .ant-tag { margin-inline-end: 0; }
+.cam-device__meta { font-size: 12px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.cam-device__hint { font-size: 12px; }
+.cam-device__other { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 12px; }
+
+.cam-channels { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.cam-channel { display: flex; flex-direction: column; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg2); overflow: hidden; min-width: 0; }
+.cam-channel.is-selected { border-color: var(--primary); }
+.cam-channel.is-offline .cam-channel__preview { opacity: .75; }
+.cam-channel__preview { position: relative; aspect-ratio: 16 / 9; background: var(--bg3); }
+.cam-channel__preview img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cam-channel__placeholder { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 12px; color: var(--text-tertiary); }
+.cam-channel__placeholder > .anticon { font-size: 22px; }
+.cam-channel__refresh { position: absolute; top: 6px; right: 6px; }
+.cam-channel__body { display: flex; flex-direction: column; gap: 6px; padding: 10px; min-width: 0; }
+.cam-channel__title { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.cam-channel__meta { font-size: 12px; font-variant-numeric: tabular-nums; }
+.cam-channel__tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.cam-channel__tags .ant-tag { margin-inline-end: 0; }
+.cam-channel .ant-select { width: 100%; }
+
+/* Qo'llanma (shu joyning o'zida) */
+.cam-guide { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+.cam-guide__title { display: inline-flex; align-items: center; gap: 8px; }
+.cam-guide__text { margin: 10px 0 0 !important; font-size: 13px; }
+.cam-guide__list { margin: 0; padding-inline-start: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--text-secondary); }
+.cam-topology { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 12px; border-radius: 12px; background: var(--bg2); }
+.cam-topology__node { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 84px; padding: 8px 10px; border: 1px solid var(--border-base); border-radius: 10px; background: var(--bg1); text-align: center; }
+.cam-topology__node.is-accent { border-color: var(--gold-line); }
+.cam-topology__icon { color: var(--gold); font-size: 18px; }
+.cam-topology__label { font-size: 12px; line-height: 1.25; }
+.cam-topology__arrow { color: var(--text-tertiary); }
+.cam-topology__stack { display: flex; flex-direction: column; gap: 6px; }
+
+@media (max-width: 620px) {
+  .cam-wizard__form { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .cam-wizard__form .ant-form-item { margin-bottom: 10px; }
+  .cam-wizard__submit .ant-form-item-label { display: none; }
+  .cam-channels { grid-template-columns: minmax(0, 1fr); }
+  .cam-topology { flex-direction: column; }
+  .cam-topology__arrow { transform: rotate(90deg); }
+  .cam-topology__stack { flex-direction: row; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cam-device { transition: none; }
 }

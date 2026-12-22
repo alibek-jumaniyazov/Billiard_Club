@@ -6,7 +6,8 @@
  * Qayerdan topiladi (birinchi topilgani):
  *   1) BILLIARDCLUB_FFMPEG muhit o'zgaruvchisi (to'liq yo'l);
  *   2) dastur ichidagi nusxa: <resources>/ffmpeg/ffmpeg(.exe) — o'rnatgich bilan keladi;
- *   3) PATH, WinGet (Gyan.FFmpeg), C:\ffmpeg\bin, Program Files\ffmpeg\bin.
+ *   3) PATH, WinGet (Gyan.FFmpeg — foydalanuvchi va butun kompyuter uchun o'rnatilgani),
+ *      C:\ffmpeg\bin, Program Files\ffmpeg\bin.
  *
  * Yozish `-c copy` bilan: kamera siqqan tasvir qayta siqilmaydi — protsessor deyarli
  * band bo'lmaydi (8 kamera ham oddiy kassa kompyuterida yengil ishlaydi).
@@ -27,19 +28,31 @@ function findFfmpeg({ env = process.env, resourcesPath = null, platform = proces
     if (dir) candidates.push(path.join(dir.replace(/^"|"$/g, ''), exe));
   }
   if (platform === 'win32') {
-    const local = env.LOCALAPPDATA;
-    if (local) {
-      candidates.push(path.join(local, 'Microsoft', 'WinGet', 'Links', exe));
-      const packages = path.join(local, 'Microsoft', 'WinGet', 'Packages');
+    // WinGet: foydalanuvchi uchun (LOCALAPPDATA) va butun kompyuter uchun (Program Files)
+    // o'rnatilgan paketlar. PATH ni Windows yangilasa ham ishlab turgan dastur eski PATH ni
+    // ko'radi — shuning uchun papkalarning o'zi tekshiriladi (dasturni qayta ochish shart emas).
+    const wingetRoots = [];
+    if (env.LOCALAPPDATA) wingetRoots.push(path.join(env.LOCALAPPDATA, 'Microsoft', 'WinGet'));
+    for (const base of [env.ProgramFiles, env['ProgramFiles(x86)']]) {
+      if (base) wingetRoots.push(path.join(base, 'WinGet'));
+    }
+    for (const root of wingetRoots) {
+      candidates.push(path.join(root, 'Links', exe));
+      const packages = path.join(root, 'Packages');
+      let names = [];
       try {
-        for (const pkg of fs.readdirSync(packages)) {
-          if (!/ffmpeg/i.test(pkg)) continue;
+        names = fs.readdirSync(packages).filter((name) => /ffmpeg/i.test(name));
+      } catch {
+        /* WinGet yo'q */
+      }
+      for (const pkg of names) {
+        try {
           for (const sub of fs.readdirSync(path.join(packages, pkg))) {
             candidates.push(path.join(packages, pkg, sub, 'bin', exe));
           }
+        } catch {
+          /* papka emas — keyingisi */
         }
-      } catch {
-        /* WinGet yo'q */
       }
     }
     for (const base of [env.ProgramFiles, env['ProgramFiles(x86)'], 'C:\\']) {

@@ -15,6 +15,11 @@
  *    O'CHIRILADI: saytdagi xato (XSS) manzilni o'z serveriga burib parolni o'g'irlay olmaydi.
  *  - FFmpeg yo'li faqat tizim oynasida foydalanuvchi tanlagan fayldan olinadi — sahifa
  *    ixtiyoriy dasturni ishga tushira olmaydi. FFmpeg faqat tarmoq protokollari bilan ishlaydi.
+ *  - FFmpeg ni avtomatik o'rnatish — QAT'IY buyruq (ffmpeg-install.js): sahifadan faqat til keladi.
+ *  - Avtomatik ulash (tarmoqdan topish): parol faqat LOKAL tarmoq manzillariga va faqat qat'iy
+ *    ISAPI yo'llariga yuboriladi; ulanish (sessiya) asosiy jarayon xotirasida turadi va
+ *    xostga bog'langan — sahifa parolni qayta ko'rmaydi va boshqa manzilga bura olmaydi.
+ *    Qurilma «bloklandim» desa, blok tugaguncha unga qayta urinilmaydi.
  *  - Barcha IPC faqat dasturning o'z oynasidan (asosiy freym, o'z domeni) qabul qilinadi;
  *    kamera sinovi chastotasi cheklangan.
  */
@@ -23,6 +28,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { app, ipcMain, safeStorage, dialog, shell, powerSaveBlocker } = require('electron');
+const ffmpegInstall = require('./ffmpeg-install');
 
 /** Kamera dvigatelini yuklaydi: o'rnatilgan dasturda ichki nusxa, ishlab chiqishda repo */
 function loadEngine() {
@@ -48,6 +54,15 @@ const GB = 1024 ** 3;
 const MIN_QUOTA_GB = 5;
 const MAX_QUOTA_GB = 4000;
 const DEFAULT_QUOTA_GB = 100;
+/** Avtomatik ulash: qidiruvlar orasidagi eng kam vaqt, ulanish muddati, cheklovlar */
+const SCAN_MIN_GAP_MS = 1500;
+const SESSION_TTL_MS = 20 * 60_000;
+const MAX_SESSIONS = 32;
+const MAX_INSPECT_TARGETS = 16;
+const MAX_PREVIEWS = 4;
+const USERNAME_RE = /^[\x21-\x7e]{1,64}$/;
+const SESSION_RE = /^[0-9a-f]{24}$/;
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Saqlangan parolni yaroqsiz qiladigan maydonlar (manzil boshqa kameraga burilmasin) */
 const TARGET_FIELDS = ['vendor', 'host', 'port', 'channel', 'url', 'username'];
@@ -132,6 +147,18 @@ function initCameras({ appUrl, getWindow, isTrusted, onEnabledChange }) {
   let lastTestAt = 0;
   let blockerId = null;
   let lastAgentStatus = null;
+  /** FFmpeg o'rnatish terminali ochiq bo'lsa — uning yopilishini kutuvchi va'da */
+  let installing = null;
+  /** Avtomatik ulash: joriy qidiruv, ulangan qurilmalar (parol faqat shu yerda), bloklangan xostlar */
+  let scanning = null;
+  let lastScanAt = 0;
+  let inspecting = false;
+  let previews = 0;
+  let verifying = false;
+  const sessions = new Map();
+  const lockouts = new Map();
+  const installDir = ffmpegInstall.scriptDir({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appDir: __dirname });
+  const installerAvailable = ffmpegInstall.isSupported() && fs.existsSync(path.join(installDir, ffmpegInstall.SCRIPT_NAME));
 
   /* ------------------------------------------------------------ Log fayli */
 
@@ -295,7 +322,13 @@ function initCameras({ appUrl, getWindow, isTrusted, onEnabledChange }) {
       encryption: canEncrypt(),
       enabled: isEnabled(),
       running: Boolean(agent && agent.running),
-      ffmpeg: { ok: Boolean(tools), version: ffmpegVersion, path: tools ? tools.ffmpeg : null },
+      ffmpeg: {
+        ok: Boolean(tools),
+        version: ffmpegVersion,
+        path: tools ? tools.ffmpeg : null,
+        installable: installerAvailable,
+        installing: Boolean(installing),
+      },
       quotaGb: quotaGb(),
       storageDir,
       agent: agent ? { ...status, cameras: undefined } : null,
@@ -417,6 +450,35 @@ function initCameras({ appUrl, getWindow, isTrusted, onEnabledChange }) {
     return publicStatus();
   }));
 
+  /**
+   * FFmpeg ni avtomatik o'rnatish (Windows): terminal oynasida winget (tools/install-ffmpeg.ps1).
+   * Sahifadan faqat til keladi. Bir vaqtda bitta oyna — takroriy bosish o'sha oynani kutadi.
+   * Oyna yopilgach FFmpeg qayta qidiriladi va yakuniy holat qaytariladi.
+   */
+  ipcMain.handle('billiardclub:cameras:install-ffmpeg', guard(async ({ lang }) => {
+    if (!installerAvailable) throw new Error('FFmpeg ni avtomatik o‘rnatish bu kompyuterda mavjud emas');
+    if (!installing) {
+      installing = (async () => {
+        log('info', 'FFmpeg: o‘rnatish oynasi ochildi (winget)');
+        const before = tools ? tools.ffmpeg : null;
+        const result = await ffmpegInstall.runInstaller({ lang: lang === 'ru' ? 'ru' : 'uz', dir: installDir });
+        await detectTools();
+        const outcome = result.error ?? `kod ${ffmpegInstall.formatExitCode(result.code)}`;
+        log(tools ? 'info' : 'warn', `FFmpeg: o‘rnatish oynasi yopildi (${outcome}), FFmpeg ${ffmpegVersion ?? 'topilmadi'}`);
+        if (agent && tools && tools.ffmpeg !== before) restartAgent();
+      })()
+        .catch((err) => log('error', `FFmpeg o‘rnatish: ${err instanceof Error ? err.message : String(err)}`))
+        .finally(() => {
+          installing = null;
+          sendStatus();
+        });
+      // Boshqa oynalar (masalan, qayta ochilgan sahifa) ham «o'rnatilmoqda» holatini ko'rsin
+      sendStatus();
+    }
+    await installing;
+    return publicStatus();
+  }));
+
   ipcMain.handle('billiardclub:cameras:set-quota', guard(async ({ gb }) => {
     const value = Math.round(Number(gb));
     if (!Number.isFinite(value) || value < MIN_QUOTA_GB || value > MAX_QUOTA_GB) {
@@ -432,6 +494,263 @@ function initCameras({ appUrl, getWindow, isTrusted, onEnabledChange }) {
     fs.mkdirSync(storageDir, { recursive: true });
     await shell.openPath(storageDir);
     return true;
+  }));
+
+  /* ------------------------------------------- Avtomatik ulash (tarmoqdan topish) */
+
+  const needEngine = () => {
+    if (!engine) throw new Error(engineError || 'kamera dvigateli yuklanmadi');
+  };
+
+  const pruneSessions = () => {
+    const now = Date.now();
+    for (const [id, session] of sessions) if (session.expiresAt < now) sessions.delete(id);
+    for (const [host, until] of lockouts) if (until < now) lockouts.delete(host);
+  };
+
+  /** Ulanish (sessiya) — muddati har ishlatilganda uzayadi */
+  const sessionOf = (id) => {
+    pruneSessions();
+    const session = typeof id === 'string' && SESSION_RE.test(id) ? sessions.get(id) : null;
+    if (!session) throw new Error('Ulanish muddati tugadi — qurilmaga qayta ulaning');
+    session.expiresAt = Date.now() + SESSION_TTL_MS;
+    return session;
+  };
+
+  const channelOf = (session, channel) => {
+    const ch = Number(channel);
+    if (!Number.isInteger(ch) || !session.channels.has(ch)) throw new Error('kanal topilmadi');
+    return ch;
+  };
+
+  /** Sessiya kanali uchun RTSP kamera (yozuvchi bilan aynan bir xil yo'l — normalizeCamera orqali) */
+  const rtspCamera = (session, channel, stream) => {
+    const checked = engine.normalizeCamera({
+      name: 'Sinov',
+      vendor: 'hikvision',
+      host: session.host,
+      port: session.rtspPort,
+      channel,
+      stream: stream === 'main' ? 'main' : 'sub',
+      username: session.username,
+      url: '',
+    });
+    if (checked.error) throw new Error(checked.error);
+    return checked.camera;
+  };
+
+  /** Shu qurilma kanali uchun allaqachon saqlangan kamera */
+  const savedFor = (list, host, rtspPort, channel) =>
+    list.find((c) => c.vendor === 'hikvision' && c.host === host && Number(c.port) === rtspPort && Number(c.channel) === channel) ?? null;
+
+  /** Tarmoqni tekshirish: NVR/DVR va kameralar (parolsiz, 3–5 soniya) */
+  ipcMain.handle('billiardclub:cameras:scan', guard(async () => {
+    needEngine();
+    if (!scanning) {
+      const wait = Math.max(0, SCAN_MIN_GAP_MS - (Date.now() - lastScanAt));
+      scanning = (async () => {
+        if (wait) await delay(wait);
+        const result = await engine.scanNetwork();
+        const m = result.methods;
+        log('info', `Kameralar qidiruvi: ${result.devices.length} ta qurilma, ${result.durationMs} ms `
+          + `(SADP ${m.sadp.count}${m.sadp.error ? ` xato: ${m.sadp.error}` : ''}, ONVIF ${m.onvif.count}, RTSP ${m.sweep.count}/${m.sweep.checked})`);
+        return result;
+      })().finally(() => {
+        scanning = null;
+        lastScanAt = Date.now();
+      });
+    }
+    const result = await scanning;
+    const list = cameraList();
+    return {
+      ...result,
+      devices: result.devices.map((device) => ({ ...device, configured: list.filter((c) => c.host === device.ip).length })),
+    };
+  }));
+
+  /**
+   * Qurilma(lar)ga ulanish: login/parol tekshiriladi (har qurilmaga BITTA urinish), model,
+   * RTSP port va kanallar o'qiladi. Parol sahifaga qaytmaydi — o'rniga sessiya raqami.
+   */
+  ipcMain.handle('billiardclub:cameras:inspect', guard(async ({ targets, username, password }) => {
+    needEngine();
+    if (!canEncrypt()) throw new Error('Windows shifrlash xizmati mavjud emas — parolni xavfsiz saqlab bo‘lmaydi');
+    const user = String(username ?? '').trim();
+    if (!USERNAME_RE.test(user)) throw new Error('Login noto‘g‘ri');
+    const pass = typeof password === 'string' ? password.slice(0, 128) : '';
+    if (!pass) throw new Error('Parolni kiriting');
+    const networks = engine.localNetworks();
+    const list = [];
+    for (const target of Array.isArray(targets) ? targets : []) {
+      const host = String(target?.host ?? '').trim();
+      const httpPort = Number(target?.httpPort ?? 80) || 80;
+      if (!engine.isLanTarget(host, networks)) throw new Error(`${host || '?'} — lokal tarmoq manzili emas`);
+      if (!Number.isInteger(httpPort) || httpPort < 1 || httpPort > 65535) throw new Error('Port noto‘g‘ri');
+      if (!list.some((t) => t.host === host)) list.push({ host, httpPort });
+    }
+    if (!list.length) throw new Error('Qurilma tanlanmagan');
+    if (list.length > MAX_INSPECT_TARGETS) throw new Error(`Bir vaqtda ko'pi bilan ${MAX_INSPECT_TARGETS} ta qurilma`);
+    if (inspecting) throw new Error('Ulanish davom etmoqda — kuting');
+    inspecting = true;
+    try {
+      pruneSessions();
+      const cams = cameraList();
+      const results = [];
+      const queue = [...list];
+      const worker = async () => {
+        while (queue.length) {
+          const { host, httpPort } = queue.shift();
+          const lockedUntil = lockouts.get(host) ?? 0;
+          if (lockedUntil > Date.now()) {
+            const unlockSeconds = Math.ceil((lockedUntil - Date.now()) / 1000);
+            results.push({ host, ok: false, session: null, device: null, channels: [], error: {
+              code: 'locked',
+              message: `Qurilma bloklangan — ${Math.ceil(unlockSeconds / 60)} daqiqadan keyin urinib ko‘ring`,
+              unlockSeconds,
+              retryLoginTime: 0,
+            } });
+            continue;
+          }
+          try {
+            const res = await engine.inspectDevice({ host, httpPort, username: user, password: pass });
+            const id = crypto.randomBytes(12).toString('hex');
+            while (sessions.size >= MAX_SESSIONS) sessions.delete(sessions.keys().next().value);
+            sessions.set(id, {
+              host,
+              httpPort,
+              rtspPort: res.device.rtspPort,
+              username: user,
+              password: pass,
+              kind: res.device.kind,
+              channels: new Set(res.channels.map((c) => c.channel)),
+              expiresAt: Date.now() + SESSION_TTL_MS,
+            });
+            results.push({
+              host,
+              ok: true,
+              error: null,
+              session: id,
+              device: res.device,
+              channels: res.channels.map((c) => {
+                const saved = savedFor(cams, host, res.device.rtspPort, c.channel);
+                return { ...c, saved: saved ? { id: saved.id, name: saved.name, stream: saved.stream, tableIds: saved.tableIds ?? [] } : null };
+              }),
+            });
+            log('info', `Avtomatik ulash: ${res.device.model ?? 'qurilma'} ${host} — ${res.device.kind}, ${res.channels.length} kanal, RTSP ${res.device.rtspPort}`);
+          } catch (err) {
+            const code = typeof err?.code === 'string' ? err.code : 'unreachable';
+            const message = err instanceof Error ? err.message : String(err);
+            if (code === 'locked') lockouts.set(host, Date.now() + (Number(err.unlockSeconds) || 1800) * 1000);
+            log('warn', `Avtomatik ulash ${host}: ${message}`);
+            results.push({ host, ok: false, session: null, device: null, channels: [], error: {
+              code,
+              message,
+              retryLoginTime: Number.isInteger(err?.retryLoginTime) ? err.retryLoginTime : null,
+              unlockSeconds: Number.isInteger(err?.unlockSeconds) ? err.unlockSeconds : null,
+            } });
+          }
+        }
+      };
+      await Promise.all([worker(), worker()]);
+      const order = new Map(list.map((t, i) => [t.host, i]));
+      return { results: results.sort((a, b) => order.get(a.host) - order.get(b.host)) };
+    } finally {
+      inspecting = false;
+    }
+  }));
+
+  /** Kanal surati (stolni tanib olish uchun): ISAPI, bo'lmasa RTSP (FFmpeg) */
+  ipcMain.handle('billiardclub:cameras:preview', guard(async ({ session: sessionId, channel }) => {
+    needEngine();
+    const session = sessionOf(sessionId);
+    const ch = channelOf(session, channel);
+    if (previews >= MAX_PREVIEWS) throw new Error('bir necha soniyadan keyin qayta urining');
+    previews += 1;
+    try {
+      const conn = { host: session.host, httpPort: session.httpPort, username: session.username, password: session.password };
+      const jpeg = await engine.fetchPicture(conn, ch, session.kind).catch((err) => {
+        if (err?.code === 'auth' || err?.code === 'locked') throw err;
+        return null;
+      });
+      if (jpeg) return { ok: true, jpeg: jpeg.toString('base64'), via: 'isapi', error: null };
+      if (!tools) await detectTools();
+      if (!tools) return { ok: false, jpeg: null, via: null, error: 'Surat olinmadi (FFmpeg topilmadi)' };
+      const res = await engine.snapshot(tools, rtspCamera(session, ch, 'sub'), session.password, { ffmpegMajor: engine.ffmpegMajorOf(ffmpegVersion), timeoutMs: 12_000 });
+      return { ok: res.ok, jpeg: res.jpeg ?? null, via: 'rtsp', error: res.ok ? null : res.error ?? 'Surat olinmadi' };
+    } finally {
+      previews -= 1;
+    }
+  }));
+
+  /** Video oqimini (RTSP) haqiqatan tekshirish — yozuv aynan shu yo'l bilan ishlaydi */
+  ipcMain.handle('billiardclub:cameras:verify-rtsp', guard(async ({ session: sessionId, channel, stream }) => {
+    needEngine();
+    const session = sessionOf(sessionId);
+    const ch = channelOf(session, channel);
+    if (!tools) await detectTools();
+    if (!tools) return { ok: false, error: 'FFmpeg topilmadi', code: 'ffmpeg', codec: null, width: null, height: null };
+    if (verifying) throw new Error('tekshiruv davom etmoqda — kuting');
+    verifying = true;
+    try {
+      const res = await engine.snapshot(tools, rtspCamera(session, ch, stream), session.password, { ffmpegMajor: engine.ffmpegMajorOf(ffmpegVersion), timeoutMs: 15_000 });
+      if (!res.ok) log('warn', `RTSP tekshiruvi ${session.host} kanal ${ch}: ${res.error}`);
+      return { ok: res.ok, error: res.ok ? null : res.error ?? null, code: res.ok ? null : 'rtsp', codec: res.codec ?? null, width: res.width ?? null, height: res.height ?? null };
+    } finally {
+      verifying = false;
+    }
+  }));
+
+  /**
+   * Bir nechta kamerani bir yo'la qo'shish va stollarga biriktirish. Shu qurilma kanali
+   * avval qo'shilgan bo'lsa — yangilanadi (takror yaratilmaydi). Parol shifrlanib saqlanadi,
+   * xotiradagi ulanish unutiladi.
+   */
+  ipcMain.handle('billiardclub:cameras:add-many', guard(async ({ items }) => {
+    needEngine();
+    if (!canEncrypt()) throw new Error('Windows shifrlash xizmati mavjud emas — parolni xavfsiz saqlab bo‘lmaydi');
+    const list = Array.isArray(items) ? items : [];
+    if (!list.length) throw new Error('Kamera tanlanmagan');
+    if (list.length > MAX_CAMERAS) throw new Error(`ko'pi bilan ${MAX_CAMERAS} ta kamera`);
+    const tablesSeen = new Set();
+    const prepared = [];
+    for (const item of list) {
+      const session = sessionOf(item?.session);
+      const ch = channelOf(session, item?.channel);
+      const tableIds = Array.isArray(item?.tableIds) ? item.tableIds.map(Number).filter((id) => Number.isInteger(id) && id > 0) : [];
+      for (const id of tableIds) {
+        if (tablesSeen.has(id)) throw new Error('Bitta stol ikki kameraga biriktirilgan — har stolga bitta kamera');
+        tablesSeen.add(id);
+      }
+      if (prepared.some((p) => p.session === session && p.channel === ch)) throw new Error('Bitta kanal ikki marta tanlangan');
+      prepared.push({ session, channel: ch, name: String(item?.name ?? '').trim(), stream: item?.stream === 'main' ? 'main' : 'sub', tableIds });
+    }
+    let cameras = cameraList();
+    let added = 0;
+    let updated = 0;
+    for (const p of prepared) {
+      const existing = savedFor(cameras, p.session.host, p.session.rtspPort, p.channel);
+      const checked = engine.normalizeCamera({
+        id: existing?.id ?? null,
+        name: p.name || `Kanal ${p.channel}`,
+        vendor: 'hikvision',
+        host: p.session.host,
+        port: p.session.rtspPort,
+        channel: p.channel,
+        stream: p.stream,
+        username: p.session.username,
+        url: '',
+        tableIds: p.tableIds,
+      });
+      if (checked.error) throw new Error(`${p.name || `Kanal ${p.channel}`}: ${checked.error}`);
+      cameras = upsertCamera(cameras, checked.camera, p.session.password, seal).cameras;
+      if (existing) updated += 1;
+      else added += 1;
+    }
+    writeConfig({ ...readConfig(), cameras });
+    refreshAgentCameras();
+    for (const [id, session] of sessions) if (prepared.some((p) => p.session === session)) sessions.delete(id);
+    log('info', `Avtomatik ulash: ${added} ta kamera qo'shildi, ${updated} ta yangilandi`);
+    return { added, updated, status: publicStatus() };
   }));
 
   /* ---------------------------------------------------------------- Ishga tushish */

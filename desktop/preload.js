@@ -168,8 +168,40 @@ contextBridge.exposeInMainWorld('billiardclubDesktop', {
     }),
     chooseFfmpeg: () => ipcRenderer.invoke('billiardclub:cameras:choose-ffmpeg'),
     detectFfmpeg: () => ipcRenderer.invoke('billiardclub:cameras:detect-ffmpeg'),
+    /** FFmpeg ni avtomatik o'rnatish (Windows): terminal oynasi ochiladi, sahifadan faqat til o'tadi */
+    installFfmpeg: (lang) => ipcRenderer.invoke('billiardclub:cameras:install-ffmpeg', { lang: lang === 'ru' ? 'ru' : 'uz' }),
     setQuota: (gb) => ipcRenderer.invoke('billiardclub:cameras:set-quota', { gb: Number(gb) }),
     openFolder: () => ipcRenderer.invoke('billiardclub:cameras:open-folder'),
+    /** Avtomatik ulash (1.5.0 dan): tarmoqdagi NVR/DVR va kameralarni topish (parolsiz) */
+    scan: () => ipcRenderer.invoke('billiardclub:cameras:scan'),
+    /** Qurilma(lar)ga ulanish: parol faqat asosiy jarayonga o'tadi, javobda — sessiya raqami */
+    inspect: ({ targets, username, password } = {}) => ipcRenderer.invoke('billiardclub:cameras:inspect', {
+      targets: Array.isArray(targets)
+        ? targets.slice(0, 16).map((t) => ({ host: String(t?.host ?? ''), httpPort: Number(t?.httpPort) || 80 }))
+        : [],
+      username: String(username ?? ''),
+      password: typeof password === 'string' ? password : '',
+    }),
+    preview: (session, channel) => ipcRenderer.invoke('billiardclub:cameras:preview', {
+      session: String(session ?? ''),
+      channel: Number(channel),
+    }),
+    verifyRtsp: (session, channel, stream) => ipcRenderer.invoke('billiardclub:cameras:verify-rtsp', {
+      session: String(session ?? ''),
+      channel: Number(channel),
+      stream: stream === 'main' ? 'main' : 'sub',
+    }),
+    addMany: (items) => ipcRenderer.invoke('billiardclub:cameras:add-many', {
+      items: Array.isArray(items)
+        ? items.slice(0, 64).map((item) => ({
+          session: String(item?.session ?? ''),
+          channel: Number(item?.channel),
+          name: String(item?.name ?? '').slice(0, 60),
+          stream: item?.stream === 'main' ? 'main' : 'sub',
+          tableIds: Array.isArray(item?.tableIds) ? item.tableIds.slice(0, 32).map(Number) : [],
+        }))
+        : [],
+    }),
     onStatus: (callback) => {
       if (typeof callback !== 'function') return () => {};
       const handler = (_event, status) => callback(status);
