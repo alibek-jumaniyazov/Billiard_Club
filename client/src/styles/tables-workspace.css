@@ -251,7 +251,8 @@ button.tables-overview__metric:hover { background: var(--bg2); }
 .table-session-intro { display: flex; justify-content: space-between; gap: 12px; align-items: center; border: 1px solid var(--border-base); border-radius: 10px; padding: 14px; margin-bottom: 20px; background: var(--bg1); }
 .table-session-intro > div { display: flex; flex-direction: column; gap: 4px; }
 .table-session-intro small { color: var(--text-tertiary); font-size: 12px; }
-.table-checkout-drawer .ant-drawer-footer { padding: 16px 20px max(16px, env(safe-area-inset-bottom)); }
+/* «Uy» chizig'i zaxirasi drawer'ning o'zida (index.css: .ant-drawer-right .ant-drawer-content) */
+.table-checkout-drawer .ant-drawer-footer { padding: 16px 20px; }
 .table-checkout-drawer .ant-segmented-item-label { min-height: 44px; display: flex; align-items: center; justify-content: center; padding: 0 8px; }
 .table-checkout-drawer .ant-input-number-input { min-height: 42px; }
 .table-checkout-drawer .ant-input:not(textarea), .table-checkout-drawer .ant-select { min-height: 44px; }

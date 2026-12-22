@@ -1,4 +1,5 @@
 import { theme as antTheme, type ThemeConfig } from 'antd';
+import { syncSystemBars } from '../utils/systemBars';
 
 /**
  * BILLIARD CLUB — dizayn tokenlarining YAGONA manbasi.
@@ -255,6 +256,8 @@ export const applyTheme = (mode: ThemeMode): void => {
   root.style.colorScheme = mode;
   root.style.background = PALETTES[mode].bg.bg0;
   document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute('content', PALETTES[mode].themeColor);
+  // Android ilovada status-bar belgilari rejimga mos (utils/systemBars.ts)
+  syncSystemBars(mode);
 };
 
 /* ---------------------------------------- Komponentlar uchun rang havolalari */

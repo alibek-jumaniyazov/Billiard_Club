@@ -7,7 +7,8 @@
 
 .dl-page {
   min-height: 100vh;
-  padding: 20px 16px 88px;
+  /* Telefon ilovasida status-bar va «uy» chizig'i ostida qolmasin (index.css: --safe-*) */
+  padding: calc(20px + var(--safe-top)) 16px calc(88px + var(--safe-bottom));
   background:
     radial-gradient(1100px 560px at 85% -12%, var(--aurora-emerald), transparent 62%),
     radial-gradient(900px 480px at -5% 0%, var(--aurora-gold), transparent 60%),
@@ -422,7 +423,7 @@
   .dl-steps li { min-height: 0; }
 }
 @media (max-width: 520px) {
-  .dl-page { padding-top: 14px; }
+  .dl-page { padding-top: calc(14px + var(--safe-top)); }
   .dl-header__home { display: none; }
   .dl-cta .ant-btn-primary { width: 100%; }
   .dl-cta > a:first-child { width: 100%; }

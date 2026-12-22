@@ -120,6 +120,24 @@
   color-scheme: dark;
 }
 
+/*
+ * XAVFSIZ HUDUD — status-bar, kamera kesigi va «uy» chizig'i ostida kontent qolmasin.
+ * To'g'ridan-to'g'ri env() emas, HAMMA joyda shu o'zgaruvchilar: har qobiqning o'z kamchiligi bor.
+ *  - Brauzer va iPhone: env(safe-area-inset-*) (index.html: viewport-fit=cover).
+ *  - Android ilova (Capacitor 8 SystemBars): ilova ekranni status-bar ostigacha egallaydi; eski
+ *    WebView'da env() noto'g'ri — qobiq to'g'ri qiymatni --safe-area-inset-* qilib yozadi.
+ *  - iPhone «bosh ekran» ilovasi (WebKit xatolari 301994, 313800): sahifa status-bar ostidan
+ *    boshlanadi, lekin env() 0 qaytarishi va ko'rinish pastdan status-bar balandligicha qisqa
+ *    bo'lishi mumkin — public/theme-init.js o'lchab --ios-app-top / --ios-app-gap ni yozadi.
+ *    Ko'rinish allaqachon «uy» chizig'idan yuqorida tugasa, pastga ortiqcha bo'shliq qo'shilmaydi.
+ */
+:root {
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px), var(--ios-app-top, 0px));
+  --safe-right: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
+  --safe-bottom: max(0px, max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px)) - var(--ios-app-gap, 0px));
+  --safe-left: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
+}
+
 * {
   margin: 0;
   padding: 0;
@@ -136,6 +154,47 @@ body {
   background: var(--bg0);
   color: var(--text-primary);
   font-family: var(--font-text);
+}
+
+/*
+ * iPhone «bosh ekran» ilovasi: status-bar matni doim OQ (black-translucent — o'rnatilgan paytdagi
+ * holat, keyin o'zgartirib bo'lmaydi). Och rejimda u och sarlavha ustida ko'rinmay qolardi —
+ * status-bar ostiga to'q parda. Qorong'i rejimda sarlavhaning o'zi to'q, parda kerak emas.
+ */
+html[data-ios-app][data-theme='light'] body::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2147483000;
+  height: var(--safe-top);
+  background: #0b0d0c; /* qorong'i rejim foni (theme/tokens.ts → dark bg0) */
+  pointer-events: none;
+}
+
+/* Yon drawer'lar (o'ng/chap) telefonda butun ekran balandligida: sarlavha status-bar, oxirgi
+   qator «uy» chizig'i ostida qolmasin. Kompyuterda zaxira 0 — o'zgarish yo'q. */
+.ant-drawer-right .ant-drawer-content,
+.ant-drawer-left .ant-drawer-content {
+  padding-top: var(--safe-top);
+  padding-bottom: var(--safe-bottom);
+}
+
+/* Xabarlar (message/notification) status-bar ostida qolmasin — antd ularning `top`ini ichki
+   uslub bilan beradi, shuning uchun !important */
+.ant-message {
+  top: calc(8px + var(--safe-top)) !important;
+}
+.ant-notification-top,
+.ant-notification-topLeft,
+.ant-notification-topRight {
+  top: calc(24px + var(--safe-top)) !important;
+}
+.ant-notification-bottom,
+.ant-notification-bottomLeft,
+.ant-notification-bottomRight {
+  bottom: calc(24px + var(--safe-bottom)) !important;
 }
 
 /* Matn belgilash rangi — urg'u tusida */

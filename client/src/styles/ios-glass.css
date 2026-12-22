@@ -152,8 +152,8 @@
   backdrop-filter: var(--lg-blur-strong);
   border-bottom: 0;
   box-shadow: 0 1px 0 var(--lg-stroke-soft);
-  padding-top: env(safe-area-inset-top);
-  height: calc(76px + env(safe-area-inset-top));
+  padding-top: var(--safe-top);
+  height: calc(76px + var(--safe-top));
 }
 .workspace-search-trigger {
   background: var(--lg-fill) !important;
@@ -556,10 +556,10 @@ html .shift-kpi.is-accent {
   .ant-modal .ant-modal-content {
     display: flex;
     flex-direction: column;
-    max-height: calc(100dvh - env(safe-area-inset-top) - 18px);
+    max-height: calc(100dvh - var(--safe-top) - 18px);
     border-radius: var(--lg-radius-sheet) var(--lg-radius-sheet) 0 0;
     border-bottom: 0;
-    padding: 0 18px calc(16px + env(safe-area-inset-bottom));
+    padding: 0 18px calc(16px + var(--safe-bottom));
     box-shadow: var(--lg-highlight), 0 -10px 40px rgba(0, 0, 0, 0.18);
   }
   /* Sarlavhasiz oyna — tutqich uchun joy */
@@ -669,7 +669,7 @@ html .shift-kpi.is-accent {
 /* Telefonda yuqori panel ixchamroq (workspace.css: 68px) */
 @media (max-width: 991px) {
   .workspace-shell .workspace-header.ant-layout-header {
-    height: calc(68px + env(safe-area-inset-top));
+    height: calc(68px + var(--safe-top));
   }
 }
 
@@ -719,7 +719,7 @@ html .shift-kpi.is-accent {
   opacity: 0.45;
 }
 .ant-drawer-bottom .ant-drawer-body {
-  padding-bottom: env(safe-area-inset-bottom) !important;
+  padding-bottom: var(--safe-bottom) !important;
   overscroll-behavior: contain;
 }
 .ant-drawer-panel-motion-bottom-enter-active,
@@ -743,7 +743,7 @@ html .shift-kpi.is-accent {
   z-index: 30;
   left: 12px;
   right: 12px;
-  bottom: max(10px, env(safe-area-inset-bottom));
+  bottom: max(10px, var(--safe-bottom));
   display: block;
   padding: 5px;
   border-radius: 32px;

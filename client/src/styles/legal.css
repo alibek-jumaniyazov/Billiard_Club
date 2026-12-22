@@ -6,7 +6,8 @@
 
 .legal-page {
   min-height: 100vh;
-  padding: 20px 16px 72px;
+  /* Telefon ilovasida status-bar va «uy» chizig'i ostida qolmasin (index.css: --safe-*) */
+  padding: calc(20px + var(--safe-top)) 16px calc(72px + var(--safe-bottom));
   background:
     radial-gradient(1000px 520px at 85% -12%, var(--aurora-emerald), transparent 62%),
     radial-gradient(820px 440px at -5% 0%, var(--aurora-gold), transparent 60%),

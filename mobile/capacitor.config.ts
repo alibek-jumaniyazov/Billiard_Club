@@ -55,6 +55,22 @@ const config: CapacitorConfig = {
     allowMixedContent: false,
     appendUserAgent: `BilliardClubAndroid/${APP_VERSION}${STORE_TAG}`,
   },
+  plugins: {
+    /**
+     * Ekran chetidan chetigacha (Android 15+ majburiy): sahifa status-bar va pastki
+     * chiziq ostigacha chiziladi, xavfsiz hududni veb-ilova o'zi hisobga oladi
+     * (client/src/index.css: --safe-*; eski WebView uchun qobiq --safe-area-inset-* beradi).
+     *  - initialViewportFitValueHint: sayt doim `viewport-fit=cover` — birinchi chizishdan
+     *    to'g'ri joylashadi (sahifa yuklangach "sakrab" o'zgarmaydi);
+     *  - style: DARK — splash va qorong'i fon uchun oq belgilar; sahifa ochilgach veb-ilova
+     *    o'z rejimiga moslaydi (client/src/utils/systemBars.ts).
+     */
+    SystemBars: {
+      insetsHandling: 'css',
+      initialViewportFitValueHint: 'cover',
+      style: 'DARK',
+    },
+  },
 };
 
 export default config;

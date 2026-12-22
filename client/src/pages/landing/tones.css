@@ -376,7 +376,8 @@
   z-index: 60;
   display: flex;
   justify-content: center;
-  padding: 14px clamp(10px, 2.6vw, 24px) 0;
+  /* «Bosh ekran» ilovasida status-bar ostida qolmasin (index.css: --safe-top) */
+  padding: calc(14px + var(--safe-top)) clamp(10px, 2.6vw, 24px) 0;
   pointer-events: none;
 }
 .lp-header__bar {
@@ -587,7 +588,7 @@
   z-index: 55;
   display: flex;
   flex-direction: column;
-  padding: 96px clamp(22px, 7vw, 48px) max(28px, env(safe-area-inset-bottom));
+  padding: calc(96px + var(--safe-top)) clamp(22px, 7vw, 48px) max(28px, var(--safe-bottom));
   background: #f3efe6;
   color: #17140f;
   overflow-y: auto;
@@ -618,7 +619,8 @@
 /* -------------------------------------------------------------------- Hero */
 .lp-hero2 {
   position: relative;
-  padding: clamp(118px, 15vh, 172px) 0 clamp(48px, 6vw, 80px);
+  /* Yuqori zaxira qat'iy sarlavha ostidan; «bosh ekran» ilovasida + status-bar (--safe-top) */
+  padding: calc(clamp(118px, 15vh, 172px) + var(--safe-top)) 0 clamp(48px, 6vw, 80px);
   text-align: center;
   overflow: clip;
 }
@@ -693,7 +695,7 @@
    ko'tarilib uning USTIGA chiqadi. Hero.tsx — PIN_QUERY va scroll qiymatlari. */
 .lp-hero2.is-pinned { height: 240vh; padding: 0; }
 .lp-hero2.is-pinned .lp-hero2__sticky { position: sticky; top: 0; height: 100vh; overflow: hidden; }
-.lp-hero2.is-pinned .lp-hero2__copy { padding-top: clamp(104px, 14vh, 156px); }
+.lp-hero2.is-pinned .lp-hero2__copy { padding-top: calc(clamp(104px, 14vh, 156px) + var(--safe-top)); }
 .lp-hero2.is-pinned .lp-platforms { margin-top: 22px; }
 .lp-hero2.is-pinned .lp-hero2__stage-wrap {
   position: absolute;

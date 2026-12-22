@@ -523,7 +523,7 @@ html { scroll-behavior: smooth; }
 .lp-sticky__tg { display: grid; place-items: center; flex-shrink: 0; width: 48px; height: 48px; border-radius: 50%; background: #2aabee; color: #fff; font-size: 20px; box-shadow: 0 8px 24px rgba(42, 171, 238, 0.35); transition: transform 0.2s; }
 .lp-sticky__tg:hover { color: #fff; transform: scale(1.06); }
 @media (max-width: 767px) {
-  .lp-sticky { left: 0; right: 0; bottom: 0; padding: 10px 14px max(10px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border-base); background: rgba(14, 21, 19, 0.94); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.35); }
+  .lp-sticky { left: 0; right: 0; bottom: 0; padding: 10px 14px max(10px, var(--safe-bottom)); border-top: 1px solid var(--border-base); background: rgba(14, 21, 19, 0.94); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.35); }
   .lp-sticky__cta.ant-btn { flex: 1; height: 48px; }
   .lp-root > footer { padding-bottom: 72px; }
 }

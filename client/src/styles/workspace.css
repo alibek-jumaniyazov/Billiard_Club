@@ -27,7 +27,7 @@
 .workspace-search-trigger kbd { margin-left: 12px; border: 1px solid var(--border-base); border-radius: 4px; padding: 2px 4px; font: 10px inherit; color: var(--text-tertiary); }
 .workspace-page-header h3.ant-typography { font-family: var(--font-display); font-size: clamp(19px, 1.7vw, 25px); font-weight: 650; letter-spacing: -.025em !important; }
 .workspace-page-header__actions .ant-btn { min-height: 40px; }
-.skip-link { position: fixed; z-index: 2000; top: 8px; left: 8px; padding: 12px 20px; background: var(--primary); color: var(--on-primary); border-radius: 8px; transform: translateY(-160%); }
+.skip-link { position: fixed; z-index: 2000; top: calc(8px + var(--safe-top)); left: calc(8px + var(--safe-left)); padding: 12px 20px; background: var(--primary); color: var(--on-primary); border-radius: 8px; transform: translateY(-160%); }
 .skip-link:focus { transform: translateY(0); color: var(--bg0); }
 /* Pastki mobil menyu — suzuvchi liquid glass kapsula: styles/ios-glass.css */
 .workday-panel { padding: 26px; margin-bottom: 24px; border: 1px solid var(--border-base); border-radius: 16px; background: var(--bg1); }
@@ -75,14 +75,14 @@
   .workday-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 991px) {
-  .workspace-shell .page-container { padding: 24px 20px calc(var(--workspace-nav-height) + max(10px, env(safe-area-inset-bottom)) + 28px); }
+  .workspace-shell .page-container { padding: 24px 20px calc(var(--workspace-nav-height) + max(10px, var(--safe-bottom)) + 28px); }
   .workspace-header { height: 68px; }
   .workspace-shell .ant-btn, .workspace-shell .ant-select-selector, .workspace-shell .ant-input-affix-wrapper, .workspace-shell .ant-picker { min-height: 44px; }
   .workspace-shell .ant-input:not(textarea) { min-height: 40px; }
   .workspace-shell .ant-input-affix-wrapper .ant-input { min-height: auto; }
 }
 @media (max-width: 575px) {
-  .workspace-shell .page-container { padding: 20px 12px calc(var(--workspace-nav-height) + max(10px, env(safe-area-inset-bottom)) + 24px); }
+  .workspace-shell .page-container { padding: 20px 12px calc(var(--workspace-nav-height) + max(10px, var(--safe-bottom)) + 24px); }
   .workspace-header { padding-inline: 8px !important; gap: 4px; }
   .workspace-header__identity, .workspace-header__tools { gap: 2px; }
   .workspace-header__club > span:first-child { max-width: 135px; font-size: 13px; }

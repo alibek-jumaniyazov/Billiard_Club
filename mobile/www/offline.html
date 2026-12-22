@@ -7,7 +7,7 @@
     <title>Billiard Club — aloqa yo'q</title>
     <style>
       html, body { height: 100%; margin: 0; background: #090c0b; color: #f1ece1; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
-      main { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 32px 24px; box-sizing: border-box; text-align: center; background: radial-gradient(ellipse 70% 45% at 50% 30%, rgba(24, 119, 76, .16), transparent 70%); }
+      main { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: calc(32px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px))) 24px calc(32px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))); box-sizing: border-box; text-align: center; background: radial-gradient(ellipse 70% 45% at 50% 30%, rgba(24, 119, 76, .16), transparent 70%); }
       .mark { width: 76px; height: 76px; margin-bottom: 4px; }
       .pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(240, 165, 58, .35); background: rgba(240, 165, 58, .1); color: #f0a53a; font-size: 13px; font-weight: 600; }
       .pill i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
