@@ -13,7 +13,7 @@
     "pack": "node scripts/sync-bridge.cjs && electron-builder --dir",
     "dist": "node scripts/sync-bridge.cjs && electron-builder",
     "dist:win": "node scripts/sync-bridge.cjs && electron-builder --win",
-    "check": "node --check main.js && node --check preload.js && node --check offline.js && node --check updater.js && node --check security.js && node --check lights.js && node --check scripts/sync-bridge.cjs",
+    "check": "node --check main.js && node --check preload.js && node --check offline.js && node --check updater.js && node --check security.js && node --check lights.js && node --check cameras.js && node --check scripts/sync-bridge.cjs",
     "test": "node --test test/*.test.cjs",
     "sync-bridge": "node scripts/sync-bridge.cjs"
   },
@@ -41,7 +41,22 @@
       "build/icon.*",
       "security.js",
       "lights.js",
+      "cameras.js",
       "bridge-lib/**/*.js"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor/ffmpeg",
+        "to": "ffmpeg",
+        "filter": [
+          "ffmpeg.exe",
+          "ffprobe.exe",
+          "ffmpeg",
+          "ffprobe",
+          "LICENSE*",
+          "README*"
+        ]
+      }
     ],
     "publish": [
       {

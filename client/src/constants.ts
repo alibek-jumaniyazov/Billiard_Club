@@ -229,6 +229,8 @@ export const NAV_DESTINATIONS: ReadonlyArray<{
   path: string;
   titleKey: string;
   roles: readonly UserRole[];
+  /** Sinov rejimidagi bo'lim — faqat platformada yoqilganda ko'rinadi */
+  beta?: 'cameras';
 }> = [
   { path: '/dashboard', titleKey: 'menu.dashboard', roles: ['admin', 'kassir'] },
   { path: '/tables', titleKey: 'menu.tables', roles: ['admin', 'kassir', 'operator'] },
@@ -248,6 +250,7 @@ export const NAV_DESTINATIONS: ReadonlyArray<{
   { path: '/staff', titleKey: 'menu.staff', roles: ['admin'] },
   { path: '/settings', titleKey: 'menu.settings', roles: ['admin'] },
   { path: '/telegram', titleKey: 'menu.telegram', roles: ['admin'] },
+  { path: '/cameras', titleKey: 'menu.cameras', roles: ['admin'], beta: 'cameras' },
   { path: '/profile', titleKey: 'menu.profile', roles: ['superadmin', 'admin', 'kassir', 'operator'] },
   { path: '/admin', titleKey: 'menu.adminDashboard', roles: ['superadmin'] },
   { path: '/admin/clubs', titleKey: 'menu.clubs', roles: ['superadmin'] },

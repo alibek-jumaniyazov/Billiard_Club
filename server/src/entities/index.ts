@@ -33,6 +33,11 @@ export * from './app-release.entity';
 export * from './lead.entity';
 export * from './cash-shift.entity';
 export * from './promo-spin.entity';
+export * from './camera-agent.entity';
+export * from './session-video.entity';
+export * from './session-video-clip.entity';
+export * from './replay-request.entity';
+export * from './replay-chat.entity';
 
 import { Club } from './club.entity';
 import { User } from './user.entity';
@@ -67,6 +72,11 @@ import { AppRelease } from './app-release.entity';
 import { Lead } from './lead.entity';
 import { CashShift } from './cash-shift.entity';
 import { PromoSpin } from './promo-spin.entity';
+import { CameraAgent } from './camera-agent.entity';
+import { SessionVideo } from './session-video.entity';
+import { SessionVideoClip } from './session-video-clip.entity';
+import { ReplayRequest } from './replay-request.entity';
+import { ReplayChat } from './replay-chat.entity';
 
 export const ALL_ENTITIES = [
   Club,
@@ -102,4 +112,9 @@ export const ALL_ENTITIES = [
   Lead,
   CashShift,
   PromoSpin,
+  CameraAgent,
+  SessionVideo,
+  SessionVideoClip,
+  ReplayRequest,
+  ReplayChat,
 ];

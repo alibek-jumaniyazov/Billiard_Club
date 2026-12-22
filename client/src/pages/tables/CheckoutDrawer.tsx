@@ -17,6 +17,7 @@ import {
   Form,
   Input,
   InputNumber,
+  QRCode,
   Row,
   Segmented,
   Select,
@@ -34,10 +35,13 @@ import {
   PauseCircleOutlined,
   PlusOutlined,
   PrinterOutlined,
+  VideoCameraOutlined,
 } from '@ant-design/icons';
 import { motion, useReducedMotion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
-import { errorMessage, isNetworkError, sessionsApi } from '../../api';
+import { camerasApi, errorMessage, isNetworkError, sessionsApi } from '../../api';
+import { useCameraBeta } from '../../hooks/useCameraBeta';
+import { botUsernameOf } from '../../utils/cameras';
 import { MoneyText, useNow } from '../../components/ui';
 import { PAYMENT_METHODS } from '../../constants';
 import { useAppSettings, useCurrency } from '../../context/AppSettingsContext';
@@ -51,7 +55,7 @@ import {
 } from '../../offline/customer-directory';
 import { hasPendingOps } from '../../offline/overlay';
 import { newActionKey, queueEndSession } from '../../offline/pos';
-import { TOKENS } from '../../theme/tokens';
+import { FONT_FAMILY_MONO, TOKENS } from '../../theme/tokens';
 import { printHtml } from '../../utils/print';
 import {
   RECEIPT_CSS,
@@ -70,6 +74,7 @@ import type {
   Session,
   SessionReceipt,
   SessionReceiptBarItem,
+  SessionVideo,
 } from '../../types';
 import {
   formatClock,
@@ -627,6 +632,10 @@ const CheckoutDrawer = ({
   localSourceRef.current = { segments: localSegments, offsetMs: pageOffsetMs };
   /** Natija oflayn saqlangan — chekda va ekranda belgi ko'rsatiladi */
   const [savedOffline, setSavedOffline] = useState(false);
+  /** O'yin videosi (kameralar sinov rejimi): yakundan keyin kod va QR — ekranda va chekda */
+  const cameraBeta = useCameraBeta();
+  const [video, setVideo] = useState<SessionVideo | null>(null);
+  const videoQrRef = useRef<HTMLDivElement>(null);
   /** Chop etiladigan chek uchun: yakunlash paytidagi mijoz ismi */
   const [printCustomer, setPrintCustomer] = useState<string | null>(null);
   /** Bar pozitsiyalari — yakunlangandan keyin fonda yuklanadi (chop etish kutadi) */
@@ -809,6 +818,7 @@ const CheckoutDrawer = ({
     });
     setSavedOffline(false);
     setPrintCustomer(null);
+    setVideo(null);
     barLinesRef.current = null;
     if (offlineModeRef.current && session) {
       // Oflayn: chek shu kassadagi keshdan quriladi (server so'ralmaydi)
@@ -1053,6 +1063,16 @@ const CheckoutDrawer = ({
           receiptBarLines(detail.data.orders, ended.barAmount, (id) => t('orders.unknownProduct', { id })),
         )
         .catch(() => null);
+      // O'yin videosi bo'lsa — kod va QR (yozuv tugashini kutmaydi: kod o'yin boshida berilgan)
+      if (cameraBeta && ended.sessionId > 0) {
+        camerasApi
+          .sessionVideos([ended.sessionId])
+          .then((videos) => {
+            const found = videos.data?.find((v) => v.sessionId === ended.sessionId) ?? null;
+            if (found && openSessionRef.current === sessionId) setVideo(found);
+          })
+          .catch(() => undefined);
+      }
       onSettled();
     } catch (err) {
       // Aloqa AYNAN shu so'rovda uzildi: hisob-kitob yo'qolmasin — o'sha kalit
@@ -1239,6 +1259,13 @@ const CheckoutDrawer = ({
           payments: result.payments,
           debt: result.totalDebt,
           offline: savedOffline,
+          video: videoUsable
+            ? {
+                code: video.displayCode,
+                bot: botUsernameOf(video.botLink),
+                qrSvg: videoQrRef.current?.querySelector('svg')?.outerHTML ?? null,
+              }
+            : null,
         },
         t,
         currency,
@@ -1302,6 +1329,7 @@ const CheckoutDrawer = ({
 
   /* ------------------------------------------------------------ Render */
 
+  const videoUsable = !!video && video.state !== 'unavailable' && video.state !== 'expired';
   const successView = result && (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ textAlign: 'center', padding: '8px 0' }}>
@@ -1431,6 +1459,51 @@ const CheckoutDrawer = ({
           </div>
         )}
       </div>
+      {videoUsable && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 14,
+            padding: 12,
+            borderRadius: TOKENS.radius.md,
+            border: `1px solid ${TOKENS.color.border.subtle}`,
+            background: TOKENS.color.bg.bg1,
+          }}
+        >
+          {video.botLink && (
+            <div ref={videoQrRef} style={{ flex: 'none', padding: 5, borderRadius: 10, background: '#fff', lineHeight: 0 }}>
+              <QRCode
+                type="svg"
+                value={video.botLink}
+                size={96}
+                bordered={false}
+                color="#000"
+                bgColor="#fff"
+                errorLevel="M"
+                style={{ padding: 0 }}
+              />
+            </div>
+          )}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              <VideoCameraOutlined /> {t('cameras.receiptTitle')}
+            </Text>
+            <Text
+              strong
+              copyable={{ text: video.displayCode }}
+              style={{ fontFamily: FONT_FAMILY_MONO, fontSize: 20, letterSpacing: 1 }}
+            >
+              {video.displayCode}
+            </Text>
+            <Text type="secondary" style={{ fontSize: 12, lineHeight: 1.4 }}>
+              {botUsernameOf(video.botLink)
+                ? t('cameras.codeHint', { bot: botUsernameOf(video.botLink) })
+                : t('cameras.codeHintNoBot')}
+            </Text>
+          </div>
+        </div>
+      )}
       <Row gutter={8}>
         <Col span={12}>
           <Button block icon={<PrinterOutlined />} loading={printing} onClick={() => void handlePrint()}>

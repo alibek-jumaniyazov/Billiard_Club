@@ -8,6 +8,7 @@ import {
   Descriptions,
   Divider,
   Drawer,
+  Grid,
   Input,
   Row,
   Select,
@@ -47,6 +48,11 @@ import { PAYMENT_EDIT_WINDOW_HOURS, mergePaymentRows, paymentEditLock } from '..
 import { roundingForDisplay } from '../utils/rounding';
 import { clockOffsetMs, round2, sessionElapsedMs } from '../utils/session';
 import PaymentMethodModal from './sessions/PaymentMethodModal';
+import SessionCards from './sessions/SessionCards';
+import SessionVideoPanel from './sessions/SessionVideoPanel';
+import VideoBadge from '../components/cameras/VideoBadge';
+import { useCameraBeta } from '../hooks/useCameraBeta';
+import { useSessionVideos } from '../hooks/useSessionVideos';
 
 const { Text, Title } = Typography;
 
@@ -92,9 +98,18 @@ const Sessions = () => {
   // eski o'yin) — paymentEditLock, server ham tekshiradi
   const canEditPayments = hasRole('superadmin', 'admin', 'kassir');
   const isManager = hasRole('superadmin', 'admin');
+  // Telefonda keng jadval o'rniga kartalar (gorizontal surish yo'q)
+  const isPhone = Grid.useBreakpoint().md === false;
   const [payEditOpen, setPayEditOpen] = useState(false);
 
   const [sessions, setSessions] = useState<Session[]>([]);
+  // O'yin videosi (kameralar sinov rejimi): ko'rinib turgan o'yinlar uchun kod va holat
+  const cameraBeta = useCameraBeta();
+  const { videos, forget: forgetVideo } = useSessionVideos(
+    sessions.map((s) => s.id),
+    cameraBeta,
+  );
+  const hasVideos = Object.keys(videos).length > 0;
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
   const [total, setTotal] = useState(0);
@@ -251,6 +266,39 @@ const Sessions = () => {
     return '—';
   };
 
+  // Jadval ustunlari va telefon kartalari bir xil ko'rinishdagi qismlardan foydalanadi
+  const renderDuration = (s: Session) =>
+    isLive(s) ? (
+      // Jonli sekundlik taymer — faqat shu katak har soniyada qayta render bo'ladi
+      <ElapsedTime
+        from={s.startTime}
+        computeMs={(now) => sessionElapsedMs(s, now + offsetMs)}
+        paused={s.status === 'paused'}
+        style={{
+          fontSize: 13,
+          color:
+            s.status === 'paused'
+              ? TOKENS.color.semantic.warning
+              : TOKENS.color.neonGreen,
+        }}
+      />
+    ) : (
+      <span className="timer-display" style={{ fontSize: 13 }}>
+        {completedDuration(s)}
+      </span>
+    );
+  const renderStatusTag = (s: Session) => (
+    <StatusTag status={s.status} label={t(`status.${s.status}`)} />
+  );
+  const renderPayTag = (s: Session) => {
+    if (s.status !== 'completed') return '—';
+    return s.isPaid ? (
+      <StatusTag status="paid" label={t('status.paid')} />
+    ) : (
+      <StatusTag status="debt" label={t('status.debt')} />
+    );
+  };
+
   const columns: ColumnsType<Session> = [
     {
       title: t('common.table'),
@@ -304,26 +352,7 @@ const Sessions = () => {
       title: t('common.duration'),
       key: 'duration',
       width: 140,
-      render: (_, s) =>
-        isLive(s) ? (
-          // Jonli sekundlik taymer — faqat shu katak har soniyada qayta render bo'ladi
-          <ElapsedTime
-            from={s.startTime}
-            computeMs={(now) => sessionElapsedMs(s, now + offsetMs)}
-            paused={s.status === 'paused'}
-            style={{
-              fontSize: 13,
-              color:
-                s.status === 'paused'
-                  ? TOKENS.color.semantic.warning
-                  : TOKENS.color.neonGreen,
-            }}
-          />
-        ) : (
-          <span className="timer-display" style={{ fontSize: 13 }}>
-            {completedDuration(s)}
-          </span>
-        ),
+      render: (_, s) => renderDuration(s),
     },
     {
       title: t('sessions.amount'),
@@ -343,21 +372,24 @@ const Sessions = () => {
       title: t('sessions.status'),
       dataIndex: 'status',
       width: 140,
-      render: (s: SessionStatus) => <StatusTag status={s} label={t(`status.${s}`)} />,
+      render: (_: SessionStatus, s) => renderStatusTag(s),
     },
     {
       title: t('sessions.payState'),
       key: 'payState',
       width: 130,
-      render: (_, s) => {
-        if (s.status !== 'completed') return '—';
-        return s.isPaid ? (
-          <StatusTag status="paid" label={t('status.paid')} />
-        ) : (
-          <StatusTag status="debt" label={t('status.debt')} />
-        );
-      },
+      render: (_, s) => renderPayTag(s),
     },
+    ...(hasVideos
+      ? [
+          {
+            title: t('cameras.video'),
+            key: 'video',
+            width: 140,
+            render: (_: unknown, s: Session) => <VideoBadge video={videos[s.id]} />,
+          },
+        ]
+      : []),
   ];
 
   // ---------- Segmentlar (stol ko'chirish tarixi) ----------
@@ -727,6 +759,36 @@ const Sessions = () => {
         <Card>
           <Skeleton active paragraph={{ rows: 6 }} />
         </Card>
+      ) : isPhone ? (
+        <Card styles={{ body: { padding: 10 } }}>
+          <SessionCards
+            sessions={sessions}
+            loading={loading}
+            currency={currency}
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPage={(p, ps) => {
+              const nextPage = ps !== pageSize ? 1 : p;
+              setPage(nextPage);
+              setPageSize(ps);
+              void fetchSessions({ page: nextPage, pageSize: ps, status, search });
+            }}
+            onOpen={openDrawer}
+            renderDuration={renderDuration}
+            renderStatus={renderStatusTag}
+            renderPay={renderPayTag}
+            transferredCount={(s) => details[s.id]?.segments?.length ?? 0}
+            renderExtra={hasVideos ? (s) => (videos[s.id] ? <VideoBadge video={videos[s.id]} /> : null) : undefined}
+            empty={
+              <EmptyState
+                icon={<HistoryOutlined />}
+                title={t('sessions.emptyTitle')}
+                hint={t('sessions.emptyHint')}
+              />
+            }
+          />
+        </Card>
       ) : (
         <Card>
           <Table
@@ -770,7 +832,9 @@ const Sessions = () => {
                 void fetchSessions({ page: nextPage, pageSize: ps, status, search });
               },
             }}
-            scroll={{ x: 1000 }}
+            // «Video» ustuni (140) eng kichik kenglikka qo'shiladi — aks holda 1366 px ekranda
+            // kengligi berilmagan «Stol» va «Mijoz» ustunlari ~30 px gacha siqilib qolardi
+            scroll={{ x: hasVideos ? 1140 : 1000 }}
           />
         </Card>
       )}
@@ -871,6 +935,15 @@ const Sessions = () => {
                 </Descriptions.Item>
               )}
             </Descriptions>
+
+            {/* O'yin videosi: kod + QR — mijoz Telegram botdan videoni oladi */}
+            {videos[drawerDetail.id] && (
+              <SessionVideoPanel
+                video={videos[drawerDetail.id]}
+                canDelete={hasRole('admin')}
+                onDeleted={() => forgetVideo(drawerDetail.id)}
+              />
+            )}
 
             {/* Stol segmentlari — ko'chirishlar bo'lgandagina ko'rsatiladi */}
             {(drawerDetail.segments?.length ?? 0) > 1 && (

@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { NAV_DESTINATIONS } from '../../constants';
 import { useAuth } from '../../context/AuthContext';
+import { useCameraBeta } from '../../hooks/useCameraBeta';
 import { TOKENS } from '../../theme/tokens';
 
 const { Text } = Typography;
@@ -25,16 +26,17 @@ const CommandPalette = ({ open, onClose }: Props) => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { hasRole } = useAuth();
+  const cameraBeta = useCameraBeta();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
 
   const destinations = useMemo(
     () =>
-      NAV_DESTINATIONS.filter((d) => hasRole(...d.roles)).map((d) => ({
+      NAV_DESTINATIONS.filter((d) => hasRole(...d.roles) && (d.beta !== 'cameras' || cameraBeta)).map((d) => ({
         path: d.path,
         label: t(d.titleKey),
       })),
-    [hasRole, t],
+    [hasRole, t, cameraBeta],
   );
 
   const filtered = useMemo(() => {

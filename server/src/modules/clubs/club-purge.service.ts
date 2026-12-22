@@ -22,6 +22,11 @@ import { feedbackUploadDir } from '../feedback/feedback.service';
  * yangi jadval qo'shilsa, uni bu yerga kiritmaguncha test yiqiladi.
  */
 export const CLUB_PURGE_ORDER = [
+  // O'yin videosi (kameralar): bot so'rovlari → video bo'laklari → videolar (sessions dan oldin)
+  'replay_requests',
+  'session_video_clips',
+  'session_videos',
+  'camera_agents',
   'session_payments',
   'debt_payments',
   'debts',

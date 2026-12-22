@@ -8,8 +8,10 @@
        .pool-card__felt    o'yin maydoni: mato, rezina bortlar (luza "jag'lari"
                            bilan), tepadagi chiroqlar nuri, belgilar, piramida
    O'lchamlar px da: luzalar har qanday kenglikda doira bo'lib qoladi.
-   Teksturalar (yog'och tolasi, mato) — bir marta chiziladigan SVG rasmlar:
-   brauzer ularni keshlaydi, taymer har soniya yangilanganda qayta hisoblanmaydi.
+   Teksturalar (yog'och tolasi, g'ovaklar, mato) — oldindan chizilgan WebP rasmlar
+   (assets/pool, 2x zichlik). Ilgari ular SVG feTurbulence filtri edi: brauzer uni
+   keshlamaydi va stol har qayta chizilganda (taymer, hover, holat) shovqinni
+   qaytadan hisoblab sahifani qotirardi. Rasm esa bir marta ochiladi — arzon.
    Selektorlar `.pool-card` bilan boshlanadi: tables-workspace.css dagi asosiy
    qoidalar bu fayldan keyin yuklansa ham ustun kelmasin.
    ===================================================================== */
@@ -97,8 +99,8 @@ html .pool-card.is-paused .pool-card__table {
   background:
     var(--rail-sheen-h),
     linear-gradient(180deg, rgba(12, 5, 0, 0.72) 0, rgba(12, 5, 0, 0.26) 12%, rgba(255, 226, 184, 0.04) 24%, rgba(255, 226, 184, 0.2) 36%, rgba(255, 226, 184, 0.05) 50%, transparent 64%, rgba(12, 5, 0, 0.16) 84%, rgba(12, 5, 0, 0.64) 100%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='40'%3E %3Cfilter id='p' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E %3CfeTurbulence type='fractalNoise' baseFrequency='0.012 0.75' numOctaves='2' seed='3' stitchTiles='stitch'/%3E %3CfeColorMatrix values='0 0 0 0 0.06 0 0 0 0 0.03 0 0 0 0 0.01 2.4 0 0 0 -1.25'/%3E %3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E") 0 0 / 240px 40px,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='64'%3E %3Cfilter id='f' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E %3CfeTurbulence type='fractalNoise' baseFrequency='0.0016 0.09' numOctaves='4' seed='4' stitchTiles='stitch'/%3E %3CfeColorMatrix values='0 0 0 0 0.1 0 0 0 0 0.05 0 0 0 0 0.018 1.3 0 0 0 -0.15'/%3E %3CfeComponentTransfer%3E%3CfeFuncA type='table' tableValues='0 .58 .05 .46 0 .64 .08 .44 0 .56 .04 .5 0'/%3E%3C/feComponentTransfer%3E %3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E") 0 0 / 640px 64px,
+    url('../assets/pool/pores-h.webp') 0 0 / 240px 40px,
+    url('../assets/pool/grain-h.webp') 0 0 / 640px 64px,
     linear-gradient(90deg, #5e371b, #6d4122 27%, #5b3519 54%, #70452a 79%, #5d361a);
 }
 .pool-card .pool-rail.is-bottom {
@@ -110,8 +112,8 @@ html .pool-card.is-paused .pool-card__table {
   background:
     var(--rail-sheen-h),
     linear-gradient(0deg, rgba(12, 5, 0, 0.78) 0, rgba(12, 5, 0, 0.3) 12%, rgba(255, 226, 184, 0.03) 24%, rgba(255, 226, 184, 0.16) 36%, rgba(255, 226, 184, 0.04) 50%, transparent 64%, rgba(12, 5, 0, 0.2) 84%, rgba(12, 5, 0, 0.66) 100%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='40'%3E %3Cfilter id='p' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E %3CfeTurbulence type='fractalNoise' baseFrequency='0.012 0.75' numOctaves='2' seed='3' stitchTiles='stitch'/%3E %3CfeColorMatrix values='0 0 0 0 0.06 0 0 0 0 0.03 0 0 0 0 0.01 2.4 0 0 0 -1.25'/%3E %3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E") 70px 11px / 240px 40px,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='64'%3E %3Cfilter id='f' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E %3CfeTurbulence type='fractalNoise' baseFrequency='0.0016 0.09' numOctaves='4' seed='4' stitchTiles='stitch'/%3E %3CfeColorMatrix values='0 0 0 0 0.1 0 0 0 0 0.05 0 0 0 0 0.018 1.3 0 0 0 -0.15'/%3E %3CfeComponentTransfer%3E%3CfeFuncA type='table' tableValues='0 .58 .05 .46 0 .64 .08 .44 0 .56 .04 .5 0'/%3E%3C/feComponentTransfer%3E %3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E") 230px 29px / 640px 64px,
+    url('../assets/pool/pores-h.webp') 70px 11px / 240px 40px,
+    url('../assets/pool/grain-h.webp') 230px 29px / 640px 64px,
     linear-gradient(90deg, #5a3419, #6a3f21 31%, #5c361a 58%, #6c4126 83%, #593318);
 }
 .pool-card .pool-rail.is-left {
@@ -123,8 +125,8 @@ html .pool-card.is-paused .pool-card__table {
   background:
     var(--rail-sheen-v),
     linear-gradient(90deg, rgba(12, 5, 0, 0.72) 0, rgba(12, 5, 0, 0.26) 12%, rgba(255, 226, 184, 0.04) 24%, rgba(255, 226, 184, 0.19) 36%, rgba(255, 226, 184, 0.05) 50%, transparent 64%, rgba(12, 5, 0, 0.16) 84%, rgba(12, 5, 0, 0.64) 100%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='240'%3E %3Cfilter id='p' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E %3CfeTurbulence type='fractalNoise' baseFrequency='0.75 0.012' numOctaves='2' seed='5' stitchTiles='stitch'/%3E %3CfeColorMatrix values='0 0 0 0 0.06 0 0 0 0 0.03 0 0 0 0 0.01 2.4 0 0 0 -1.25'/%3E %3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E") 0 0 / 40px 240px,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='640'%3E %3Cfilter id='f' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E %3CfeTurbulence type='fractalNoise' baseFrequency='0.09 0.0016' numOctaves='4' seed='9' stitchTiles='stitch'/%3E %3CfeColorMatrix values='0 0 0 0 0.1 0 0 0 0 0.05 0 0 0 0 0.018 1.3 0 0 0 -0.15'/%3E %3CfeComponentTransfer%3E%3CfeFuncA type='table' tableValues='0 .58 .05 .46 0 .64 .08 .44 0 .56 .04 .5 0'/%3E%3C/feComponentTransfer%3E %3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E") 0 0 / 64px 640px,
+    url('../assets/pool/pores-v.webp') 0 0 / 40px 240px,
+    url('../assets/pool/grain-v.webp') 0 0 / 64px 640px,
     linear-gradient(180deg, #5e371b, #6b4022 40%, #5b3519 75%, #66402a);
 }
 .pool-card .pool-rail.is-right {
@@ -136,8 +138,8 @@ html .pool-card.is-paused .pool-card__table {
   background:
     var(--rail-sheen-v),
     linear-gradient(270deg, rgba(12, 5, 0, 0.78) 0, rgba(12, 5, 0, 0.3) 12%, rgba(255, 226, 184, 0.03) 24%, rgba(255, 226, 184, 0.15) 36%, rgba(255, 226, 184, 0.04) 50%, transparent 64%, rgba(12, 5, 0, 0.2) 84%, rgba(12, 5, 0, 0.66) 100%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='240'%3E %3Cfilter id='p' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E %3CfeTurbulence type='fractalNoise' baseFrequency='0.75 0.012' numOctaves='2' seed='5' stitchTiles='stitch'/%3E %3CfeColorMatrix values='0 0 0 0 0.06 0 0 0 0 0.03 0 0 0 0 0.01 2.4 0 0 0 -1.25'/%3E %3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E") 13px 90px / 40px 240px,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='640'%3E %3Cfilter id='f' x='0' y='0' width='100%25' height='100%25' color-interpolation-filters='sRGB'%3E %3CfeTurbulence type='fractalNoise' baseFrequency='0.09 0.0016' numOctaves='4' seed='9' stitchTiles='stitch'/%3E %3CfeColorMatrix values='0 0 0 0 0.1 0 0 0 0 0.05 0 0 0 0 0.018 1.3 0 0 0 -0.15'/%3E %3CfeComponentTransfer%3E%3CfeFuncA type='table' tableValues='0 .58 .05 .46 0 .64 .08 .44 0 .56 .04 .5 0'/%3E%3C/feComponentTransfer%3E %3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E") 27px 310px / 64px 640px,
+    url('../assets/pool/pores-v.webp') 13px 90px / 40px 240px,
+    url('../assets/pool/grain-v.webp') 27px 310px / 64px 640px,
     linear-gradient(180deg, #5b3519, #6a3f22 35%, #5a3418 70%, #643d27);
 }
 /* Sadaf nishonlar: uzun bortda 6 ta (luzalar orasida 3 tadan), kalta bortda 3 ta */
@@ -268,8 +270,8 @@ html .pool-card .pool-card__felt {
   border-radius: 2px;
   background:
     radial-gradient(ellipse 125% 120% at 50% 48%, transparent 50%, rgba(0, 16, 8, 0.45) 100%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='80'%3E %3Cfilter id='m' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.004 0.06' numOctaves='2' seed='8' stitchTiles='stitch'/%3E %3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0.9 0 0 0 -0.42'/%3E%3C/filter%3E %3Crect width='100%25' height='100%25' filter='url(%23m)' opacity='0.05'/%3E%3C/svg%3E") 0 0 / 400px 80px,
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E %3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.05' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E %3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.075'/%3E%3C/svg%3E") 0 0 / 120px 120px,
+    url('../assets/pool/nap.webp') 0 0 / 400px 80px,
+    url('../assets/pool/cloth.webp') 0 0 / 120px 120px,
     linear-gradient(180deg, #218352, #1b7046 55%, #176140);
   box-shadow:
     inset 0 0 18px rgba(0, 0, 0, 0.4),

@@ -73,6 +73,11 @@ export interface CheckoutReceiptData {
   debt: number;
   /** Hisob internetsiz saqlangan — server aloqa tiklanganda qayta tekshiradi */
   offline: boolean;
+  /**
+   * O'yin videosi (kameralar sinov rejimi): mijoz kodni Telegram botga yozadi yoki QR ni
+   * skanerlaydi. qrSvg — antd QRCode (type="svg") belgilashi; chekka faqat uning yo'llari o'tadi.
+   */
+  video?: { code: string; bot?: string | null; qrSvg?: string | null } | null;
 }
 
 /**
@@ -242,10 +247,18 @@ export const RECEIPT_CSS =
   '.thanks b{display:block;font-size:16px;font-weight:800}' +
   '.thanks span{display:block;margin-top:1px;font-size:13px}' +
   '.thanks .by{margin-top:3.2mm;font-size:10.5px;font-weight:600;letter-spacing:.06em}' +
+  // O'yin videosi: QR (chapda) va kod — telefon kamerasi bilan oson skanerlanadi
+  '.vid{display:flex;align-items:center;gap:3mm;margin-top:1.2mm;break-inside:avoid}' +
+  '.vid-qr{flex:none;width:23mm;height:23mm}' +
+  '.vid-qr svg{display:block;width:100%;height:100%}' +
+  '.vid-text{min-width:0}' +
+  `.vid-code{font-family:${MONO};font-size:20px;font-weight:800;letter-spacing:.06em;white-space:nowrap}` +
+  '.vid-hint{margin-top:1mm;font-size:12px;font-weight:600;line-height:1.25;overflow-wrap:anywhere}' +
   // 58 mm lenta (bosma maydoni ~48 mm): hammasi mutanosib kichrayadi
   '@container (max-width:62mm){.rc{padding:3.5mm 2.5mm 6mm;font-size:12.5px}.logo{width:8mm;height:8mm}.site{font-size:11px}' +
   '.club-name{font-size:16px}.ticket{font-size:12.5px}.r.b{font-size:14px}.r.seg,.it-calc,.r.in{font-size:12px}' +
   '.thanks b{font-size:14.5px}.thanks span{font-size:12px}' +
+  '.vid-qr{width:19mm;height:19mm}.vid-code{font-size:16.5px}.vid-hint{font-size:11px}' +
   '.total-amount{font-size:21px}.total-amount.mid{font-size:18px}.total-amount.long{font-size:15px}' +
   '.total-amount small{font-size:13px}}';
 
@@ -298,6 +311,22 @@ const tableLabel = (table: NonNullable<CheckoutReceiptData['table']>): string =>
   const num = table.number != null && String(table.number).trim() !== '' ? `№${table.number}` : '';
   const name = table.name?.trim() ?? '';
   return [num, name].filter(Boolean).join(' · ') || '—';
+};
+
+/**
+ * QR kod SVG — antd QRCode (type="svg") chizganidan faqat o'lcham (viewBox) va modul yo'li
+ * olinadi, SVG qaytadan quriladi: chekka begona atribut yoki element o'tmaydi.
+ */
+export const receiptQrSvg = (markup: string | null | undefined): string | null => {
+  if (!markup) return null;
+  const size = /viewBox="0 0 (\d{1,3}) \1"/.exec(markup)?.[1];
+  const paths = [...markup.matchAll(/<path\b[^>]*?\sd="([MmHhVvZz0-9.,\s-]+)"/g)].map((m) => m[1]);
+  const modules = paths.length > 0 ? paths[paths.length - 1] : null;
+  if (!size || !modules || paths.length < 2) return null;
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges" role="img" aria-label="QR">` +
+    `<path fill="#fff" d="M0,0h${size}v${size}H0z"/><path fill="#000" d="${modules}"/></svg>`
+  );
 };
 
 /** Katta summa: uzunligiga qarab shrift kichrayadi — lentadan chiqib ketmasin */
@@ -414,7 +443,20 @@ export const renderCheckoutReceipt = (d: CheckoutReceiptData, t: TFunction, curr
   if (d.debt > 0) out.push(`<div class="debt">${row(t('tables.debtAmount'), money(d.debt, currency), 'b')}</div>`);
   if (d.offline) out.push(`<div class="note">${e(t('offline.checkoutOfflineReceipt'))}</div>`);
 
-  // 10. Minnatdorchilik, eng pastda kichik "by billiardclub.uz"
+  // 10. O'yin videosi: kod va QR (bot havolasi) — mijoz videoni Telegram'dan oladi
+  const videoCode = d.video?.code?.trim();
+  if (videoCode) {
+    const qr = receiptQrSvg(d.video?.qrSvg);
+    const bot = d.video?.bot?.trim();
+    out.push(section(t('cameras.receiptTitle')));
+    out.push(
+      `<div class="vid">${qr ? `<div class="vid-qr">${qr}</div>` : ''}<div class="vid-text">` +
+        `<div class="vid-code">${e(videoCode)}</div>` +
+        `<div class="vid-hint">${e(bot ? t('cameras.receiptHint', { bot }) : t('cameras.receiptHintNoBot'))}</div></div></div>`,
+    );
+  }
+
+  // 11. Minnatdorchilik, eng pastda kichik "by billiardclub.uz"
   out.push(
     `<footer class="thanks"><b>${e(t('tables.rcptThanks'))}</b><span>${e(t('tables.rcptComeBack'))}</span>` +
       `<div class="by">by ${e(RECEIPT_SITE)}</div></footer>`,

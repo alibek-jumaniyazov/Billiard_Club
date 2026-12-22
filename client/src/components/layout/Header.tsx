@@ -11,6 +11,7 @@ import {
   Typography,
 } from 'antd';
 import {
+  CheckOutlined,
   CrownOutlined,
   DesktopOutlined,
   EyeOutlined,
@@ -19,6 +20,7 @@ import {
   MenuUnfoldOutlined,
   QuestionCircleOutlined,
   SearchOutlined,
+  ThunderboltOutlined,
   UserOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
@@ -28,14 +30,19 @@ import { viewingClub } from '../../api/client';
 import { useAppSettings } from '../../context/AppSettingsContext';
 import { useAuth } from '../../context/AuthContext';
 import { useLogout } from '../../hooks/useLogout';
+import { usePerfState } from '../../hooks/usePerfMode';
 import { ROLE_TAG_COLORS } from '../../constants';
 import { isAppShell } from '../../utils/appShell';
+import { setPerfPref, type PerfPref } from '../../utils/perfMode';
 import NotificationsBell from '../ui/NotificationsBell';
 import ThemeToggle from '../ui/ThemeToggle';
 import SnowToggle from '../season/SnowToggle';
 
 const { Header: AntHeader } = Layout;
 const { Text } = Typography;
+
+/** Profil menyusidagi "Grafika" tanlovlari (utils/perfMode.ts) */
+const PERF_PREFS: PerfPref[] = ['auto', 'full', 'lite'];
 
 interface HeaderProps {
   collapsed: boolean;
@@ -50,6 +57,7 @@ const Header = ({ collapsed, onToggle, onOpenSearch, onOpenHelp }: HeaderProps) 
   const { t } = useTranslation();
   const { lang, setLang } = useAppSettings();
   const { user, club } = useAuth();
+  const perf = usePerfState();
   // Yuborilmagan amallar bo'lsa yoki internet yo'q bo'lsa — avval tasdiq so'raladi
   const logout = useLogout();
   const navigate = useNavigate();
@@ -216,6 +224,27 @@ const Header = ({ collapsed, onToggle, onOpenSearch, onOpenHelp }: HeaderProps) 
                   key: 'language',
                   label: lang === 'uz' ? 'Русский' : 'O‘zbekcha',
                   onClick: () => setLang(lang === 'uz' ? 'ru' : 'uz'),
+                },
+                {
+                  // Qurilma darajasidagi grafika: Avto (o'lchab tanlaydi) / Yuqori / Tezkor
+                  key: 'perf',
+                  icon: <ThunderboltOutlined />,
+                  label: `${t('perf.title')}: ${
+                    perf.pref === 'auto'
+                      ? t('perf.autoNow', { mode: t(`perf.${perf.mode}`) })
+                      : t(`perf.${perf.pref}`)
+                  }`,
+                  children: PERF_PREFS.map((pref) => ({
+                    key: `perf:${pref}`,
+                    icon:
+                      perf.pref === pref ? (
+                        <CheckOutlined />
+                      ) : (
+                        <span className="anticon" aria-hidden style={{ width: 14 }} />
+                      ),
+                    label: t(`perf.${pref}`),
+                    onClick: () => setPerfPref(pref),
+                  })),
                 },
                 ...(sub && canOpenSub ? [{
                   key: 'subscription',

@@ -157,11 +157,20 @@ test('24 soatlik smena (08:00–08:00): bitta tekshiruvda yopiladi va yangisi oc
   assert.equal(rows[1].closedAt, null);
 });
 
-test("kassir ish vaqtida smenani qo'lda yopsa, avtomatika uni qayta ochmaydi; qo'lda yopish avvalgidek", { timeout: 20000 }, async () => {
+test("kassir ish vaqtida smenani qo'lda yopsa, avtomatika uni qayta ochmaydi; qo'lda yopish avvalgidek", { timeout: 20000 }, async (t) => {
   const { club, user, cron, shifts } = await fixture();
   await cron.runDue(tk('2026-12-20T10:00:15'));
   const [auto] = await shiftsOf(club.id);
-  const closed = await shifts.close(club.id, user, auto.id, { countedCash: 50000 });
+  // Qo'lda yopish vaqti — o'sha ish oynasi ichida (haqiqiy sana emas): aks holda test
+  // faqat 20-dekabrda o'tardi, keyingi kunlarda avtomatika yangi oyna smenasini ochadi
+  t.mock.timers.enable({ apis: ['Date'], now: tk('2026-12-20T14:30:00').getTime() });
+  let closed;
+  try {
+    closed = await shifts.close(club.id, user, auto.id, { countedCash: 50000 });
+  } finally {
+    t.mock.timers.reset();
+  }
+  assert.equal(closed.closedAt.toISOString(), tk('2026-12-20T14:30:00').toISOString());
   assert.equal(closed.closedAuto, false);
   assert.equal(closed.countedCash, 50000);
   await cron.runDue(new Date(closed.closedAt.getTime() + 60_000));

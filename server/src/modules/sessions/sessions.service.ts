@@ -35,6 +35,7 @@ import { Settings } from '../../entities/settings.entity';
 import { Table } from '../../entities/table.entity';
 import { User } from '../../entities/user.entity';
 import { normalizePhone } from '../customers/customers.service';
+import { CamerasService } from '../cameras/cameras.service';
 import { LightsService } from '../lights/lights.service';
 import {
   CancelSessionDto,
@@ -168,6 +169,8 @@ export class SessionsService {
     @Optional() private readonly auditService?: AuditService,
     // Chiroq moduli ixtiyoriy: ulanmagan bo'lsa sessiya oqimi aynan avvalgidek ishlaydi
     @Optional() private readonly lights?: LightsService,
+    // O'yin videosi (kameralar) ham ixtiyoriy: xatosi yoki yo'qligi o'yin oqimiga ta'sir qilmaydi
+    @Optional() private readonly cameras?: CamerasService,
   ) {}
 
   async findAll(clubId: number, query: ListSessionsQueryDto) {
@@ -555,6 +558,7 @@ export class SessionsService {
 
     // Chiroq — fire-and-forget; xato sessiyani buzmaydi
     void this.lights?.onSessionChanged(clubId, result.tableId).catch(() => undefined);
+    void this.cameras?.onSessionChanged(clubId, result.id);
     return result;
   }
 
@@ -934,6 +938,7 @@ export class SessionsService {
       void this.lights?.onSessionChanged(clubId, previousTableId).catch(() => undefined);
     }
     void this.lights?.onSessionChanged(clubId, result.tableId).catch(() => undefined);
+    void this.cameras?.onSessionChanged(clubId, id);
     return result;
   }
 
@@ -1409,6 +1414,7 @@ export class SessionsService {
 
     // Chiroq — fire-and-forget; xato sessiyani buzmaydi
     if (session) void this.lights?.onSessionChanged(clubId, session.tableId).catch(() => undefined);
+    void this.cameras?.onSessionChanged(clubId, result.sessionId);
 
     return { ...result, session, serverNow: new Date().toISOString() };
   }
@@ -1698,6 +1704,7 @@ export class SessionsService {
 
     // Chiroq — fire-and-forget; xato sessiyani buzmaydi
     void this.lights?.onSessionChanged(clubId, result.tableId).catch(() => undefined);
+    void this.cameras?.onSessionChanged(clubId, id);
     return result;
   }
 

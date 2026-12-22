@@ -16,6 +16,9 @@ dist-ssr
 desktop/release
 # chiroq markazi dvigatelining yig'ishdagi nusxasi (manba: bridge/lib)
 desktop/bridge-lib
+# o'rnatgichga qo'shiladigan FFmpeg (kamera yozuvchisi) — faqat README git'da
+desktop/vendor/ffmpeg/*
+!desktop/vendor/ffmpeg/README.md
 
 # Environment secrets
 .env

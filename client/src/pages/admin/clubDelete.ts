@@ -22,6 +22,7 @@ export const CLUB_DELETE_ROWS = [
   'feedbacks',
   'club_notifications',
   'owner_telegram_chats',
+  'session_videos',
   'club_bridges',
   'audit_logs',
 ] as const;

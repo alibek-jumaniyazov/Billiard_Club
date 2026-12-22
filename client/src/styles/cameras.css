@@ -1,0 +1,162 @@
+/* «Kameralar» (sinov rejimi) — o'yin videosi: sahifa, kamera oynasi, o'yin tarixidagi video bloki.
+   Yengil: blur/backdrop-filter yo'q, animatsiya faqat yozish nuqtasida (reduced-motion — o'chadi). */
+
+.cam-title { display: inline-flex; align-items: center; gap: 8px; }
+.cam-title .ant-tag { margin-inline-end: 0; font-size: 11px; line-height: 18px; }
+
+.cam-page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 16px; align-items: start; }
+.cam-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.cam-side { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 88px; min-width: 0; }
+@media (max-width: 1100px) {
+  .cam-page { grid-template-columns: minmax(0, 1fr); }
+  .cam-side { position: static; }
+}
+
+/* Bosh karta: qanday ishlaydi — 3 qadam */
+.cam-hero { border-color: var(--gold-line); background: linear-gradient(160deg, var(--gold-subtle), var(--bg1) 62%); }
+.cam-hero .ant-card-body { display: flex; flex-direction: column; gap: 20px; }
+.cam-hero__head { display: flex; gap: 16px; align-items: flex-start; }
+.cam-hero__head h3 { margin: 0 0 6px; }
+.cam-hero__head .ant-typography { margin-bottom: 0; }
+.cam-hero__icon { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; background: linear-gradient(145deg, #e5484d, #b4232a); color: #fff; font-size: 24px; box-shadow: 0 8px 24px rgba(229, 72, 77, .3); }
+.cam-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; counter-reset: none; }
+.cam-step { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 14px; border: 1px solid var(--border-base); border-radius: 12px; background: var(--bg1); min-width: 0; }
+.cam-step__num { position: absolute; top: 10px; right: 12px; font-size: 12px; font-weight: 700; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+.cam-step__icon { color: var(--gold); font-size: 18px; }
+.cam-step .ant-typography-secondary { font-size: 13px; }
+@media (max-width: 760px) {
+  .cam-steps { grid-template-columns: minmax(0, 1fr); }
+  .cam-hero__icon { width: 44px; height: 44px; font-size: 20px; border-radius: 14px; }
+}
+.cam-connect { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.cam-connect .ant-typography-secondary { font-size: 13px; }
+
+/* Kartalar */
+.cam-card .ant-card-body { display: flex; flex-direction: column; gap: 12px; }
+.cam-card__title { display: inline-flex; align-items: center; gap: 8px; }
+.cam-card__title .ant-typography-secondary { font-weight: 400; font-size: 13px; }
+.cam-card__hint { font-size: 13px; }
+.cam-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.cam-recorder { display: flex; flex-direction: column; gap: 10px; }
+.cam-recorder__line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.cam-recorder__line .ant-tag { margin-inline-end: 0; }
+.cam-recorder__meta { font-size: 12px; }
+.cam-recorder__quota { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; border-top: 1px solid var(--border-subtle); }
+.cam-ok { color: var(--success); }
+.cam-warn { color: var(--warning); }
+.cam-muted { color: var(--text-tertiary); }
+.cam-ffmpeg { display: flex; flex-direction: column; gap: 8px; }
+.cam-ffmpeg__cmd { font-size: 12px; word-break: break-all; }
+
+/* Kameralar ro'yxati */
+.cam-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.cam-list:empty { display: none; }
+.cam-row { display: flex; align-items: flex-start; gap: 12px; padding: 12px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg2); min-width: 0; }
+.cam-row.is-recording { border-color: rgba(229, 72, 77, .45); }
+.cam-row__icon { position: relative; flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: var(--bg3); color: var(--text-secondary); font-size: 17px; }
+.cam-row.is-recording .cam-row__icon { color: #e5484d; background: rgba(229, 72, 77, .12); }
+.cam-row.is-online .cam-row__icon { color: var(--success); }
+.cam-row__main { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.cam-row__title { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cam-row__title .ant-typography { min-width: 0; }
+.cam-row__meta { font-size: 12px; }
+.cam-row__tables { display: flex; flex-wrap: wrap; gap: 4px; }
+.cam-row__table { margin-inline-end: 0; font-size: 12px; }
+.cam-row__error { font-size: 12px; line-height: 1.4; }
+.cam-row__actions { display: flex; gap: 6px; flex: none; }
+.cam-rec-dot { position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: #e5484d; box-shadow: 0 0 0 2px var(--bg3); animation: cam-blink 1.6s ease-in-out infinite; }
+@keyframes cam-blink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .cam-rec-dot { animation: none; } }
+.cam-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 22px 12px; text-align: center; border: 1px dashed var(--border-base); border-radius: 12px; }
+.cam-empty .anticon { font-size: 26px; color: var(--text-tertiary); }
+
+/* Yon ustun */
+.cam-bot { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
+.cam-bot__name { font-weight: 600; font-size: 15px; color: #229ed9; }
+.cam-stats { display: block; font-size: 13px; }
+.cam-setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border-subtle); }
+.cam-setting:last-child { border-bottom: 0; }
+.cam-setting__text { display: flex; flex-direction: column; min-width: 0; }
+.cam-setting__text .ant-typography-secondary { font-size: 12px; }
+
+/* Kamera oynasi */
+.cam-editor__grid { display: grid; grid-template-columns: minmax(0, 1fr) 130px; gap: 12px; }
+.cam-editor__grid .cam-editor__host { min-width: 0; }
+.cam-editor__tip { margin-bottom: 16px; }
+.cam-editor__hint { display: block; font-size: 12px; }
+@media (max-width: 480px) {
+  .cam-editor__grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
+.cam-test { display: flex; flex-direction: column; gap: 10px; }
+.cam-test__frame { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: contain; border-radius: 10px; background: #000; }
+
+/* O'yin tarixi: chek draweridagi «O'yin videosi» bloki */
+.session-video { display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid var(--border-base); border-radius: 14px; background: var(--bg2); }
+.session-video__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.session-video__title { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.session-video__body { display: flex; gap: 14px; align-items: flex-start; }
+.session-video__qr { flex: none; padding: 6px; border-radius: 12px; background: #fff; line-height: 0; }
+.session-video__qr .ant-qrcode { padding: 0; }
+.session-video__info { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.session-video__label { font-size: 12px; }
+.session-video__code { font-family: var(--font-mono, ui-monospace, monospace); font-size: 22px; font-weight: 700; letter-spacing: 1px; font-variant-numeric: tabular-nums; }
+.session-video__hint { font-size: 12px; line-height: 1.45; }
+.session-video__clips { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.session-video__clips li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 8px 10px; border-radius: 10px; background: var(--bg1); font-size: 13px; }
+.session-video__clips li.is-problem { background: transparent; border: 1px dashed var(--border-base); }
+.session-video__clip-table { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session-video__clip-time { color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.session-video__clip-state { grid-column: 1 / -1; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.session-video__clip-error { grid-column: 1 / -1; font-size: 12px; }
+.session-video__foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.session-video__meta { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+@media (max-width: 420px) {
+  .session-video__body { flex-direction: column; align-items: center; text-align: center; }
+  .session-video__info { align-items: center; }
+}
+.video-badge { cursor: default; }
+
+/* Saytdagi pleyer (o'yin tarixi): sahna doim qorong'i (video), qismlar — mavzu ranglarida.
+   Blur yo'q; animatsiya faqat yozish nuqtasi va foiz chizig'ida (reduced-motion — o'chadi). */
+.game-video { display: flex; flex-direction: column; gap: 8px; min-width: 0; container-type: inline-size; }
+.game-video__stage { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; color: #fff; background: radial-gradient(130% 100% at 50% 0%, #233041 0%, #0d1218 62%, #07090c 100%); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
+.game-video__stage.is-playing { background: #000; }
+.game-video__stage--note { aspect-ratio: auto; }
+.game-video__media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+.game-video__center,
+.game-video__poster { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px; text-align: center; }
+.game-video__stage--note .game-video__center { position: static; min-height: 112px; }
+.game-video__poster { width: 100%; margin: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.game-video__play { display: grid; place-items: center; width: 60px; height: 60px; padding-left: 4px; border-radius: 50%; background: rgba(255, 255, 255, .14); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .32), 0 10px 30px rgba(0, 0, 0, .35); font-size: 26px; transition: transform .16s ease, background-color .16s ease; }
+.game-video__poster:hover .game-video__play { background: rgba(255, 255, 255, .24); transform: scale(1.05); }
+.game-video__poster:focus-visible { outline: none; }
+.game-video__poster:focus-visible .game-video__play { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .32), 0 0 0 3px #d4af62; }
+.game-video__msg { max-width: 340px; font-size: 14px; font-weight: 600; line-height: 1.35; }
+.game-video__sub { max-width: 340px; font-size: 12px; line-height: 1.45; color: rgba(255, 255, 255, .7); font-variant-numeric: tabular-nums; }
+.game-video__icon { font-size: 26px; color: rgba(255, 255, 255, .78); }
+.game-video__spin { font-size: 26px; color: #fff; }
+.game-video__progress { width: min(240px, 80%); height: 4px; border-radius: 999px; background: rgba(255, 255, 255, .16); overflow: hidden; }
+.game-video__progress > span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #d4af62, #f0d48f); transition: width .4s ease; }
+.game-video__rec { width: 12px; height: 12px; border-radius: 50%; background: #e5484d; box-shadow: 0 0 0 4px rgba(229, 72, 77, .22); animation: cam-blink 1.6s ease-in-out infinite; }
+.game-video__bar { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.game-video__caption { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.game-video__caption-title,
+.game-video__caption-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.game-video__caption-title { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.game-video__caption-meta { font-size: 12px; color: var(--text-secondary); }
+/* Juda tor joyda (kichik telefon) «Yuklab olish» faqat belgi bo'lib qoladi */
+@container (max-width: 340px) { .game-video__download-label { display: none; } }
+.game-video__parts { display: flex; gap: 6px; overflow-x: auto; padding: 2px 1px 4px; overscroll-behavior-x: contain; scrollbar-width: thin; }
+.game-video__part { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 10px; border: 1px solid var(--border-base); border-radius: 10px; background: var(--bg1); color: var(--text-primary); font: inherit; font-size: 12px; line-height: 1.3; font-variant-numeric: tabular-nums; cursor: pointer; transition: border-color .15s ease; }
+.game-video__part:hover:not(:disabled) { border-color: var(--border-strong); }
+.game-video__part.is-active { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+.game-video__part:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.game-video__part:disabled { opacity: .45; cursor: not-allowed; }
+.game-video__part-name { font-weight: 600; white-space: nowrap; }
+.game-video__part-time { color: var(--text-secondary); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) {
+  .game-video__rec { animation: none; }
+  .game-video__play,
+  .game-video__progress > span { transition: none; }
+}

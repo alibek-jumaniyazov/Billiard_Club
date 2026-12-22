@@ -33,6 +33,7 @@ const Reports = lazy(() => import('./pages/Reports'));
 const Staff = lazy(() => import('./pages/Staff'));
 const Settings = lazy(() => import('./pages/Settings'));
 const TelegramBot = lazy(() => import('./pages/TelegramBot'));
+const Cameras = lazy(() => import('./pages/Cameras'));
 const Customers = lazy(() => import('./pages/Customers'));
 const Expenses = lazy(() => import('./pages/Expenses'));
 const Shifts = lazy(() => import('./pages/Shifts'));
@@ -483,6 +484,14 @@ const App = () => {
             element={
               <Protected roles={['admin']}>
                 <TelegramBot />
+              </Protected>
+            }
+          />
+          <Route
+            path="/cameras"
+            element={
+              <Protected roles={['admin']}>
+                <Cameras />
               </Protected>
             }
           />

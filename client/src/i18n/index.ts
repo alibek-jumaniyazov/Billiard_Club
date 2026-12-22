@@ -37,6 +37,8 @@ import lights from './pages/lights';
 import telegram from './pages/telegram';
 import legal from './pages/legal';
 import newYear from './pages/newYear';
+import perf from './pages/perf';
+import cameras from './pages/cameras';
 
 export type Lang = 'uz' | 'ru';
 
@@ -79,6 +81,8 @@ const pages: Record<string, PageDict> = {
   telegram,
   legal,
   newYear,
+  perf,
+  cameras,
 };
 
 const buildLocale = (lang: Lang): Record<string, string> => {

@@ -1,0 +1,255 @@
+# Kameralar (beta) — har bir o'yin videoda, mijozga Telegram orqali
+
+> Hujjat **klub egasi**, **administrator** va **serverni yuritadigan dasturchi** uchun.
+> 1–5 — nima qiladi va klubda qanday ulanadi; 6 — server (deploy); 7–10 — disk, xavfsizlik,
+> cheklovlar va nosozliklar.
+
+---
+
+## 0. Qisqasi
+
+- O'yin boshlanganda stolga biriktirilgan kamera **o'zi yozishni boshlaydi**, o'yin tugaganda to'xtaydi.
+- Har bir o'yinga **8 belgili kod** beriladi (masalan `K7M2-Q9XP`): u chekda (QR bilan), o'yin yakunlangan
+  oynada va **O'yinlar tarixi**da ko'rinadi.
+- Mijoz Telegram botiga kodni yozadi (yoki chekdagi QR ni skanerlaydi) — bot **o'yin ma'lumotlari**
+  (klub, stol, vaqt, davomiylik, summa) bilan **videoni o'zi yuboradi**.
+- Videoni **saytning o'zida** ham ko'rish mumkin: **O'yinlar tarixi → o'yin → «Videoni ko'rish»** — pleyer
+  (oldinga-orqaga o'tkazish, to'liq ekran, qismlar va keyingi qismga o'zi o'tish). Telefon va kompyuterda.
+- Kassirga qo'shimcha ish yo'q: hammasi o'yinni boshlash/yakunlash tugmalariga bog'langan.
+- Funksiya **beta** va **ixtiyoriy**: superadmin yoqmaguncha hech kimga ko'rinmaydi. Kameradagi har qanday
+  xato (kamera o'chgan, internet uzilgan, disk to'lgan) **hech qachon** o'yin hisobiga, to'lovga yoki
+  kassaga ta'sir qilmaydi.
+
+---
+
+## 1. Qanday ishlaydi
+
+```
+ Kassa: o'yin boshlandi / ko'chirildi / yakunlandi
+          │ (server: o'yin uchun video va kod yaratadi)
+          ▼
+ Klub kompyuteri — Billiard Club dasturi («yozuvchi»)
+   • kamera oqimini FFmpeg bilan 1 daqiqalik bo'laklarga yozadi (diskka, o'zgartirmasdan)
+   • o'yin tugagach yozuvni qismlarga ajratadi (Telegram chegarasi: 45 MB)
+   • video KOMPYUTERDA qoladi — faqat mijoz so'raganda yuklanadi
+          │
+          ▼
+ Mijoz → Telegram bot: kod  ──►  server  ──►  yozuvchi qismni MP4 qilib yuklaydi  ──►  bot videoni yuboradi
+                                         (keyingi so'rovlarda Telegram'dagi nusxa qayta ishlatiladi)
+
+ Xodim → O'yinlar tarixi → «Videoni ko'rish»  ──►  server  ──►  yozuvchi qismni yuklaydi (foiz ko'rinadi)
+          ──►  server nusxani VAQTINCHA saqlaydi (standart 6 soat)  ──►  pleyer imzoli havola bilan o'ynaydi
+```
+
+- Saytda ko'rilgan qism keyin botda so'ralsa — kompyuterdan qayta yuklanmaydi (serverdagi nusxadan darhol
+  yuboriladi); botga yuborilgan qism saytda ham darhol ochiladi. Klub interneti ikki marta sarflanmaydi.
+
+- O'yin boshqa stolga **ko'chirilsa**, video ham ko'chadi: har stol kamerasi o'z bo'lagini yozadi, bot
+  qismlarni vaqt va stol bo'yicha tugmalar bilan beradi.
+- Mijoz kodni **o'yin davomida** yuborsa, bot «video tayyor bo'lishi bilan yuboraman» deydi va o'yin
+  tugagach videoni o'zi yuboradi.
+- Yozuvchi kompyuter oflayn bo'lsa, so'rov navbatda turadi; kompyuter qaytib yoqilganda video yuboriladi.
+
+---
+
+## 2. Nima kerak
+
+| Narsa | Talab |
+|---|---|
+| Klub kompyuteri | Windows 10/11, Billiard Club kompyuter dasturining **kameralar bo'limi bor yangi versiyasi**. Kassa kompyuterining o'zi bo'lishi mumkin. Ish vaqtida yoqiq turishi kerak. |
+| Kameralar | IP kamera yoki NVR/DVR, kompyuter bilan **bitta lokal tarmoqda**, RTSP yoqilgan. |
+| FFmpeg | Bepul dastur. O'rnatish: `winget install -e --id Gyan.FFmpeg.Essentials` (dastur o'zi topadi). |
+| Disk | Kamera boshiga 1 soat yozuv ≈ 0,2–0,5 GB (qo'shimcha oqim, H.264). Videolar uchun ajratiladigan joy sozlanadi (20–2000 GB, standart 100 GB). |
+| Internet | Faqat video yuborilganda ishlatiladi (bir qism ≤ 45 MB). |
+
+---
+
+## 3. Qaysi kameralar ishlaydi
+
+Har qanday RTSP kamera. Mashhur brendlar uchun manzil o'zi tuziladi:
+
+| Brend | RTSP yo'li (kanal 1) | Izoh |
+|---|---|---|
+| **Hikvision / HiWatch / EZVIZ** | `/Streaming/Channels/101` (asosiy), `102` (qo'shimcha) | NVR da 3-kanal: `301` / `302` |
+| Dahua / IMOU / Amcrest | `/cam/realmonitor?channel=1&subtype=0` (asosiy), `subtype=1` (qo'shimcha) | |
+| Uniview (UNV) | `/unicast/c1/s0/live` (asosiy), `s1` (qo'shimcha) | |
+| Reolink | `/h264Preview_01_main`, `/h264Preview_01_sub` | |
+| TP-Link Tapo / VIGI | `/stream1`, `/stream2` | Tapo'da ilovada «Camera account» yaratiladi |
+| Boshqa | to'liq `rtsp://…` manzil | |
+| Sinov kamerasi | — | Kamerasiz tekshirish: kompyuter rangli sinov tasvirini yozadi |
+
+### Hikvision — tavsiya etilgan sozlash (veb-panel yoki iVMS/SADP)
+
+1. **Tarmoq:** kameraga doimiy IP bering (yoki routerda DHCP bog'lash) — IP o'zgarsa yozuv to'xtaydi.
+2. **RTSP:** Configuration → Network → Advanced → *Integration protocol*: RTSP yoqiq, port **554**.
+   *RTSP Authentication*: **digest/basic** (ikkalasi ham ishlaydi).
+3. **Qo'shimcha oqim (Sub Stream)** — tavsiya etiladi: Configuration → Video/Audio → Video →
+   *Stream Type: Sub Stream*:
+   - Video Encoding: **H.264** (H.265/H.265+ emas — telefonlarda Telegram'da ochilmasligi mumkin);
+   - Resolution: 640×360 yoki 704×576; Bitrate: 512–1024 Kbps; Frame Rate: 15–25;
+   - *H.264+* va *Smart Codec*ni o'chiring.
+4. **Alohida foydalanuvchi:** Users → Add → *Operator* yoki *User* (faqat ko'rish). Admin parolini bermang.
+5. Dasturda kamera qo'shib **«Ulanishni sinash»** ni bosing: kadr, o'lcham va kodek ko'rinadi.
+   Kodek HEVC (H.265) bo'lsa dastur ogohlantiradi — 3-banddagi kabi H.264 ga o'tkazing.
+
+> Asosiy oqimni (to'liq sifat) ham tanlash mumkin, lekin hajm bir necha baravar katta: disk tezroq to'ladi,
+> qismlar ko'payadi va Telegram'ga yuklash uzoqroq davom etadi.
+
+---
+
+## 4. Klubda ulash — qadam-baqadam
+
+1. **Superadmin** → Sozlamalar → **«Kameralar (sinov rejimi)»** ni yoqadi. Shundan keyin klub adminlarida
+   menyuda **Kameralar** bo'limi paydo bo'ladi.
+2. Klub kompyuteriga Billiard Club dasturining yangi versiyasini o'rnating va admin sifatida kiring.
+3. **Kameralar** → **«Shu kompyuterni yozuvchi qilish»**. Ulanish kaliti ekranga chiqmaydi — u faqat
+   Windows shifrlash xizmati (DPAPI) bilan shu kompyuterda saqlanadi.
+4. FFmpeg topilmasa — sahifadagi buyruqni nusxalab PowerShell'da bajaring, keyin **«Qayta tekshirish»**
+   (yoki `ffmpeg.exe` ni qo'lda tanlang).
+5. **«Kamera qo'shish»**: brend, IP, port, kanal, oqim (*qo'shimcha* tavsiya), login/parol va kamera
+   ko'radigan **stollar** (bitta kamera bir nechta stolni ko'rishi mumkin). **«Ulanishni sinash»** → **Saqlash**.
+6. Avval **«Sinov kamerasi»** bilan tekshirib ko'rish mumkin: o'yin boshlang → 1–2 daqiqadan keyin yakunlang →
+   chekdagi kodni botga yuboring.
+7. Sozlamalar: **Video yozish** (o'chirilsa yangi o'yinlar yozilmaydi), **Saqlash muddati** (1–90 kun,
+   standart 7), **videolar uchun joy** (shu kompyuterda).
+
+---
+
+## 5. Kassada va mijoz uchun
+
+- **Yakunlash oynasi:** o'yin yopilgach video kodi va QR chiqadi; **«Chekni chop etish»** da chek oxirida
+  «O'YIN VIDEOSI» bo'limi (QR + kod) bosiladi.
+- **O'yinlar tarixi:** jadvalda «Video» ustuni; o'yin oynasida kod, QR, «Telegram'da ochish», qismlar,
+  saqlanish muddati va botdan necha marta so'ralgani. Admin mijoz iltimosiga ko'ra videoni o'chira oladi.
+- **Bot:** `/start` → menyu (🎬 Videoni olish · ❓ Yordam · 🌐 Til / Язык). Kodni istalgan ko'rinishda
+  yozish mumkin: katta-kichik harf, chiziqcha va bo'shliq farq qilmaydi, `O`/`0` va `I`/`L`/`1`
+  adashtirilsa ham topiladi. QR skanerlansa kod o'zi yuboriladi.
+- Video 45 MB dan katta bo'lsa qismlarga bo'linadi: bot vaqt bo'yicha tugmalar va **«Hammasini yuborish»**
+  ni beradi.
+
+### Saytda ko'rish (pleyer)
+
+- **O'yinlar tarixi → o'yin → «O'yin videosi» → ▶ Videoni ko'rish.** Video klub kompyuterida turadi, shuning
+  uchun birinchi ochilishda kompyuter qismni serverga yuklaydi — pleyerda holat ko'rinadi:
+  «tayyorlayapti» → «yuklanmoqda 42 %» → video. Odatda 10–60 soniya (klub internetiga bog'liq).
+- Oldinga-orqaga o'tkazish, to'liq ekran, tezlik — oddiy video kabi (telefon va kompyuterda).
+- Video bir necha qism bo'lsa (yoki o'yin stol almashtirgan bo'lsa) — pastda qismlar ro'yxati
+  («Stol 2 · 3-qism · 20:58–21:10») va ◀ ▶ tugmalari. Ko'rilayotgan qism tugashidan oldin keyingisi
+  tayyorlanadi va o'zi davom etadi.
+- Kompyuter oflayn bo'lsa — «Klub kompyuteri hozir oflayn»: oyna ochiq tursa, kompyuter yoqilishi bilan
+  video o'zi yuklanadi. Kompyuter boshqa qismni yuklayotgan bo'lsa — «Navbatda».
+- Ko'rish huquqi — o'yinlar tarixini ko'ra oladigan xodimlarda (admin, kassir, operator). **Yuklab olish**
+  tugmasi — faqat adminda.
+
+---
+
+## 6. Server — deploy (dasturchi uchun)
+
+1. @BotFather'da **alohida** bot yarating (egalar botidan boshqa).
+2. Serverdagi `.env` ga qo'shing (qiymatlarni hech qayerga yozmang va chatga yubormang):
+   - `REPLAY_TELEGRAM_BOT_TOKEN` — BotFather bergan token;
+   - `REPLAY_TELEGRAM_BOT_USERNAME` — bot nomi (`@` siz);
+   - `REPLAY_TELEGRAM_WEBHOOK_SECRET` — 32+ belgili tasodifiy satr
+     (`node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`);
+   - ixtiyoriy: `REPLAY_TELEGRAM_API_BASE` (o'z Bot API serveringiz — 2000 MB gacha fayl),
+     `REPLAY_MAX_PART_MB` (qism chegarasi, standart 45), `REPLAY_UPLOAD_DIR` (yuklanayotgan qismlar
+     va saytdagi pleyer keshi uchun vaqtinchalik papka, standart — tizimning vaqtinchalik papkasi),
+     `REPLAY_WEB_CACHE_HOURS` (pleyer uchun serverga olingan qism necha soatda o'chadi: 1–72, standart 6),
+     `REPLAY_WEB_CACHE_MB` (shu keshning umumiy hajmi: 100–102400 MB, standart 1024; to'lsa eng uzoq
+     ko'rilmagani o'chadi).
+3. Yangilash:
+
+   ```bash
+   cd server
+   npm ci
+   npm run build
+   npm run migration:run:prod   # GameReplay migratsiyasi: camera_agents, session_videos,
+                                # session_video_clips, replay_requests, replay_chats jadvallari
+   # keyin API jarayonini qayta ishga tushiring (pm2/systemd)
+   npm run replay:telegram:setup -- https://API_DOMENINGIZ
+   ```
+
+   Oxirgi buyruq webhook (`/api/public/replay-telegram/webhook`), buyruqlar menyusi va bot tavsifini
+   (uz/ru) o'rnatadi.
+4. **nginx:** `location /api/` uchun `client_max_body_size` **kamida 1 MB** bo'lsin (tavsiya: 8 MB).
+   Yozuvchi videoni 4 MB lik bo'laklarda yuboradi; proksi 413 qaytarsa bo'lak o'zi kichrayadi
+   (64 KB gacha) va shu o'lcham eslab qolinadi.
+5. Klub kompyuterlari uchun dasturning yangi relizini chiqaring (`desktop/package.json` dagi versiyani
+   oshirib) — avtomatik yangilanish orqali yetib boradi.
+6. **Saytdagi pleyer** uchun qo'shimcha sozlash shart emas: video `GET /api/camera-media/<imzoli-havola>`
+   orqali HTTP Range (206) bilan beriladi — nginx buni o'zgartirmasdan o'tkazadi, CSP dagi
+   `media-src 'self'` yetarli (API sayt bilan bir domenda). Kesh papkasi (`REPLAY_UPLOAD_DIR/web`) uchun
+   serverda `REPLAY_WEB_CACHE_MB` dan ko'proq bo'sh joy bo'lsin.
+
+Bot sozlanmagan bo'lsa ham video klub kompyuterida yozilaveradi va **saytdagi pleyerda ko'rinadi** — faqat
+Telegram orqali berish o'chiq bo'ladi.
+
+---
+
+## 7. Disk va saqlash muddati
+
+- Video klub kompyuterida turadi; serverda holat va kod saqlanadi. Saytda ko'rilgan yoki botga yuborilgan
+  qismning nusxasi serverda **vaqtincha** turadi (standart 6 soat, umumiy hajm 1 GB gacha) va o'zi o'chadi.
+- **Saqlash muddati** tugagach (standart 7 kun) video kompyuterdan ham, botdan ham o'chadi.
+- **Disk himoyasi** (kompyuter va kassa dasturi doim ishlashi uchun):
+
+| Holat | Nima bo'ladi |
+|---|---|
+| Videolar ajratilgan joydan oshdi | Eng eski tayyor videolar o'chiriladi (yozilayotgani hech qachon) |
+| Diskda bo'sh joy **3 GB dan kam** | Eski videolar o'chiriladi, lekin **so'nggi 12 soatdagilari saqlanadi** (mijozlar odatda o'sha kuni so'raydi) |
+| Bo'sh joy **1 GB dan kam** | Eng eskisidan boshlab yangilari ham o'chiriladi |
+| Bo'sh joy **512 MB dan kam** (o'chirish ham yetmadi) | Yangi yozuv vaqtincha to'xtaydi; joy 1 GB dan oshganda o'zi qayta yoqiladi |
+
+- Kameralar sahifasida disk holati va ogohlantirishlar ko'rinadi. Telegram'ga bir marta yuklangan qism
+  kompyuterdan o'chsa ham bot uni yuboraveradi.
+- Video muddatidan oldin kompyuterdan o'chib ketgan bo'lsa (disk to'lgan, dastur qayta o'rnatilgan), tarixda
+  **«Saqlanmagan»** yozuvi chiqadi va bot mijozga haqiqiy sababni aytadi («muddati tugagan» demaydi).
+
+---
+
+## 8. Xavfsizlik va maxfiylik
+
+- Kamera parollari **faqat yozuvchi kompyuterda**, Windows DPAPI bilan shifrlangan holda saqlanadi —
+  serverga, loglarga va hisobotlarga chiqmaydi (manzildan login/parol olib tashlanadi).
+- Video kod bilan beriladi: 8 belgi, 32 harfli alifbo (≈ 10¹² variant). Bitta chatdan 15 daqiqada 6 ta
+  noto'g'ri urinish — **30 daqiqa blok**.
+- Admin mijoz iltimosiga ko'ra videoni **o'chira oladi** (tarix → o'yin → «Videoni o'chirish»): bot endi
+  bermaydi, kompyuter fayllarni o'chiradi, serverdagi vaqtinchalik nusxa ham darhol o'chadi.
+- Saytdagi pleyer videoni **imzoli havola** bilan oladi: havola bitta klub, bitta qism va muddat (ko'pi bilan
+  3 soat) bilan HMAC orqali bog'langan — boshqa qism yoki klubga o'zgartirib bo'lmaydi, muddati o'tgach
+  ishlamaydi (pleyer o'zi yangisini oladi). Havolani faqat tizimga kirgan xodim oladi.
+- Klub o'chirilganda uning barcha kamera ma'lumotlari ham o'chiriladi.
+- Yozuvchi kaliti faqat shu klubning o'yinlarini ko'radi; uni Kameralar sahifasidan istalgan payt uzish mumkin.
+
+---
+
+## 9. Beta cheklovlari
+
+- Internet yo'qligida (oflayn rejimda) **boshlangan** o'yinlar yozilmaydi — server o'yin haqida bilmaguncha
+  video yaratilmaydi.
+- Yozuvchi kompyuter o'yin vaqtida o'chiq bo'lsa, shu vaqt yozilmaydi.
+- Haqiqiy Hikvision kamera va haqiqiy Telegram bilan sinov klubda o'tkazilishi kerak: ishlab chiqishda
+  sinov kamerasi (FFmpeg sinov tasviri) va soxta Telegram API bilan to'liq oqim tekshirilgan.
+- Rasmiy Telegram API'da bitta fayl 50 MB gacha — shuning uchun video qismlarga bo'linadi
+  (`REPLAY_TELEGRAM_API_BASE` bilan o'z Bot API serveringizda bu chegara 2000 MB).
+- Kamera bitreyti juda yuqori bo'lsa qism H.264 ga qayta siqiladi (kompyuter protsessori ishlaydi).
+- Kompyuter soati to'g'ri bo'lishi kerak (Windows'da «Vaqtni avtomatik sozlash» yoqiq).
+
+---
+
+## 10. Nosozliklar
+
+| Belgi | Sabab va yechim |
+|---|---|
+| Kamera «Ulanmagan» | IP/port xato, kamera boshqa tarmoqda yoki RTSP o'chiq. Kompyuterdan `ping <IP>` va kamera veb-panelini tekshiring. |
+| «Login yoki parol noto'g'ri» | Kamera foydalanuvchisi/parolini tekshiring; Hikvision'da ko'p xato urinishdan keyin foydalanuvchi vaqtincha bloklanadi. |
+| HEVC ogohlantirishi | Kamerada qo'shimcha oqimni H.264 ga o'tkazing (3-bo'lim). |
+| «FFmpeg topilmadi» | `winget install -e --id Gyan.FFmpeg.Essentials`, keyin «Qayta tekshirish». |
+| «Diskda joy kam» / «Diskda joy qolmadi» | Kompyuterdagi keraksiz fayllarni o'chiring; videolar uchun ajratilgan joyni yoki saqlash muddatini kamaytiring. |
+| Bot javob bermayapti | `npm run replay:telegram:setup -- https://API_DOMENINGIZ` ni qayta bajaring; `.env` dagi `REPLAY_*` qiymatlarini tekshiring. |
+| Bot «tayyorlanmoqda» deb uzoq kutyapti | Yozuvchi kompyuter oflayn yoki internet sekin — kompyuter yoqilishi bilan video yuboriladi. |
+| Tarixda «Video yo'q» | O'yin vaqtida kamera ulanmagan/yozuvchi o'chiq bo'lgan; o'yin oynasidagi qism yonida aniq sabab yoziladi. |
+| Pleyer: «Klub kompyuteri hozir oflayn» | Yozuvchi kompyuter o'chiq yoki internetsiz. Oynani yopmasangiz, kompyuter yoqilishi bilan video yuklanadi. |
+| Pleyer uzoq «yuklanmoqda» | Klub internetining yuklash (upload) tezligi past. Bir marta yuklangan qism keyingi 6 soatda darhol ochiladi. |
+| Pleyer: «Videoni ijro etib bo'lmadi» | Kamera H.265 (HEVC) yozmoqda — ko'p brauzerlar uni o'ynamaydi. Qo'shimcha oqimni H.264 ga o'tkazing (3-bo'lim); admin videoni «Yuklab olish» bilan olishi mumkin. |
+| Pleyer: «Yozuvchi kompyuter ulanmagan» | Kameralar sahifasida kompyuter uzilgan — qayta ulang («Shu kompyuterni yozuvchi qilish»). |

@@ -4,6 +4,7 @@ import common from '../i18n/common';
 import offline from '../i18n/pages/offline';
 import orders from '../i18n/pages/orders';
 import tables from '../i18n/pages/tables';
+import cameras from '../i18n/pages/cameras';
 import type { Order, OrderItem } from '../types';
 import { formatNumber } from './format';
 import {
@@ -11,6 +12,7 @@ import {
   RECEIPT_FONTS,
   RECEIPT_SITE,
   receiptBarLines,
+  receiptQrSvg,
   renderCheckoutReceipt,
   type CheckoutReceiptData,
 } from './receipt';
@@ -18,7 +20,7 @@ import {
 /** Haqiqiy lug'atlardan tarjimon: kalit topilmasa — test yiqiladi (xom kalit chekka chiqmasin) */
 const translator = (lang: 'uz' | 'ru'): TFunction => {
   const dict: Record<string, string> = { ...common[lang] };
-  const pages: Record<string, { uz: Record<string, string>; ru: Record<string, string> }> = { tables, offline, orders };
+  const pages: Record<string, { uz: Record<string, string>; ru: Record<string, string> }> = { tables, offline, orders, cameras };
   for (const [ns, page] of Object.entries(pages)) {
     for (const [key, value] of Object.entries(page[lang])) dict[`${ns}.${key}`] = value;
   }
@@ -262,6 +264,43 @@ describe('stol cheki (chop etish)', () => {
       expect(RECEIPT_FONTS.some((f) => f.includes(family))).toBe(true);
     }
     expect(RECEIPT_CSS).toMatch(/src:url\([^)]*onest-latin-wght-normal[^)]*\.woff2\)/);
+  });
+});
+
+describe("chekdagi o'yin videosi (kameralar sinov rejimi)", () => {
+  // antd QRCode (type="svg") chizadigan belgilash ko'rinishi
+  const antdSvg =
+    '<svg height="132" width="132" viewBox="0 0 25 25" role="img"><path fill="#FFFFFF" d="M0,0 h25v25H0z" shape-rendering="crispEdges"></path>' +
+    '<path fill="#000" d="M0 0h7v1H0zM8 0h1v1H8z" shape-rendering="crispEdges"></path></svg>';
+
+  it("kod, bot va QR — «by billiardclub.uz» dan oldin; video bo'lmasa bo'lim yo'q", () => {
+    const html = renderCheckoutReceipt(base({ video: { code: 'K7M2-Q9XP', bot: 'PrimeReplayBot', qrSvg: antdSvg } }), uz, "so'm");
+    const text = textOf(html);
+    expect(text).toContain("O'yin videosi");
+    expect(text).toContain('K7M2-Q9XP');
+    expect(text).toContain('Telegram: @PrimeReplayBot — kodni yuboring');
+    expect(html).toContain('<div class="vid-qr"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 25 25"');
+    expect(html.indexOf('vid-code')).toBeLessThan(html.indexOf('class="by"'));
+    expect(textOf(renderCheckoutReceipt(base(), uz, "so'm"))).not.toContain("O'yin videosi");
+    // Bot sozlanmagan, QR yo'q — faqat kod
+    const plain = renderCheckoutReceipt(base({ video: { code: 'K7M2-Q9XP', bot: null, qrSvg: null } }), ru, 'сум');
+    expect(textOf(plain)).toContain('Код для получения видео');
+    expect(plain).not.toContain('vid-qr');
+  });
+
+  it("QR SVG qaytadan quriladi: begona atribut va element o'tmaydi", () => {
+    const evil =
+      '<svg viewBox="0 0 25 25" onload="alert(1)"><script>alert(1)</script><path fill="#fff" d="M0,0 h25v25H0z"></path>' +
+      '<path fill="#000" d="M0 0h7v1H0z" onclick="x()"></path><image href="javascript:alert(1)"/></svg>';
+    const safe = receiptQrSvg(evil) ?? '';
+    expect(safe).toContain('d="M0 0h7v1H0z"');
+    expect(safe).not.toMatch(/script|onload|onclick|image|javascript/i);
+    expect(receiptQrSvg('<svg viewBox="0 0 25 25"><path d="M0 0h7v1H0z&quot;/><script>"/></svg>')).toBeNull();
+    expect(receiptQrSvg('<div>not svg</div>')).toBeNull();
+    expect(receiptQrSvg(null)).toBeNull();
+    const escaped = renderCheckoutReceipt(base({ video: { code: '<b>X</b>', bot: 'a<b' } }), uz, "so'm");
+    expect(escaped).not.toContain('<b>X</b>');
+    expect(escaped).toContain('&lt;b&gt;X&lt;/b&gt;');
   });
 });
 

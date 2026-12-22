@@ -44,6 +44,7 @@ import { ReleasesModule } from './modules/releases/releases.module';
 import { LeadsModule } from './modules/leads/leads.module';
 import { ShiftsModule } from './modules/shifts/shifts.module';
 import { OwnerTelegramModule } from './modules/owner-telegram/owner-telegram.module';
+import { CamerasModule } from './modules/cameras/cameras.module';
 import { DbResilienceService } from './common/db/db-resilience.service';
 
 @Module({
@@ -92,6 +93,7 @@ import { DbResilienceService } from './common/db/db-resilience.service';
     LeadsModule,
     ShiftsModule,
     OwnerTelegramModule,
+    CamerasModule,
   ],
   controllers: [AppController],
   providers: [

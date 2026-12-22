@@ -125,12 +125,12 @@ export class PublicController {
   @Public()
   @Get('config')
   async config() {
-    const { trialDays, newYearDecor } = await this.platformConfig.get();
+    const { trialDays, newYearDecor, cameraBeta } = await this.platformConfig.get();
     // newYearDecor — faqat bezak (qor) ruxsati; aksiya holati bu yerda YO'Q,
     // u faqat klub egasiga /subscription/promo orqali beriladi
     return {
       success: true,
-      data: { trialDays, newYearDecor, trialVerification: this.trialVerification.availability() },
+      data: { trialDays, newYearDecor, cameraBeta, trialVerification: this.trialVerification.availability() },
     };
   }
 }

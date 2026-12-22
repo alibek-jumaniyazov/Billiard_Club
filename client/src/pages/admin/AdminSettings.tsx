@@ -13,13 +13,14 @@ import {
   Switch,
   Typography,
 } from 'antd';
-import { ClockCircleOutlined, ReloadOutlined, SendOutlined, SettingOutlined } from '@ant-design/icons';
+import { ClockCircleOutlined, ReloadOutlined, SendOutlined, SettingOutlined, VideoCameraOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { useTranslation } from 'react-i18next';
 import { errorMessage, platformApi } from '../../api';
 import { PageHeader, PageTransition } from '../../components/ui';
 import { SnowflakeIcon } from '../../components/season/SnowToggle';
 import { useNewYear } from '../../context/NewYearContext';
+import { setCameraBetaCache } from '../../hooks/useCameraBeta';
 import { TELEGRAM_EVENTS, type TelegramEvent } from '../../constants';
 import { TOKENS } from '../../theme/tokens';
 import type { PlatformConfig, TierCode } from '../../types';
@@ -50,6 +51,7 @@ const AdminSettings = () => {
   const [configLoading, setConfigLoading] = useState(true);
   const [configSaving, setConfigSaving] = useState(false);
   const [seasonSaving, setSeasonSaving] = useState<'newYearDecor' | 'newYearPromo' | null>(null);
+  const [cameraSaving, setCameraSaving] = useState(false);
   const { setDecorAllowed } = useNewYear();
   const [configForm] = Form.useForm<{ trialDays: number; trialTier: TierCode; expiryReminderDays?: number[] }>();
 
@@ -122,6 +124,21 @@ const AdminSettings = () => {
       message.error(errorMessage(err, t('common.error')));
     } finally {
       setSeasonSaving(null);
+    }
+  };
+
+  /** Kameralar sinov rejimi — darhol saqlanadi; menyu shu zahoti yangilanadi */
+  const saveCameraBeta = async (value: boolean) => {
+    setCameraSaving(true);
+    try {
+      const res = await platformApi.updateConfig({ cameraBeta: value });
+      setConfig(res.data);
+      setCameraBetaCache(res.data.cameraBeta === true);
+      message.success(t('cameras.adminSaved'));
+    } catch (err) {
+      message.error(errorMessage(err, t('common.error')));
+    } finally {
+      setCameraSaving(false);
     }
   };
 
@@ -302,6 +319,37 @@ const AdminSettings = () => {
                 />
               </label>
             ))}
+          </div>
+        )}
+      </Card>
+
+      {/* KAMERALAR — sinov rejimi: o'yin videosi va Telegram bot */}
+      <Card
+        title={
+          <span>
+            <VideoCameraOutlined style={{ color: TOKENS.color.gold.base, marginRight: 8 }} />
+            {t('cameras.adminTitle')}
+          </span>
+        }
+        style={{ maxWidth: 760, marginBottom: TOKENS.spacing.md }}
+      >
+        <p className="nyear-settings__hint">{t('cameras.adminHint')}</p>
+        {configLoading ? (
+          <Skeleton active paragraph={{ rows: 1 }} />
+        ) : (
+          <div className="nyear-settings">
+            <label className="nyear-settings__row">
+              <span>
+                <strong>{t('cameras.adminToggle')}</strong>
+                <small>{t('cameras.adminToggleHint')}</small>
+              </span>
+              <Switch
+                checked={config?.cameraBeta === true}
+                loading={cameraSaving}
+                disabled={!config}
+                onChange={(v) => void saveCameraBeta(v)}
+              />
+            </label>
           </div>
         )}
       </Card>

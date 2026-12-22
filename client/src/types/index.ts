@@ -1054,7 +1054,110 @@ export interface PlatformConfig {
   newYearDecor: boolean;
   /** Yangi yil aksiyasi — charxpalak (faqat to'lov qilgan klublar) */
   newYearPromo: boolean;
+  /** Kameralar (sinov rejimi): o'yin videosi va Telegram bot orqali yuborish */
+  cameraBeta?: boolean;
 }
+
+/* ------------------------------------------------ Kameralar (sinov rejimi) */
+
+/** Klub kompyuteri (yozuvchi) xabar qilgan kamera holati — parolsiz */
+export interface CameraAgentCamera {
+  id: string;
+  name: string;
+  vendor: string;
+  host: string;
+  tableIds: number[];
+  online: boolean;
+  recording: boolean;
+  lastError?: string | null;
+  codec?: string | null;
+  width?: number | null;
+  height?: number | null;
+}
+
+export interface CameraAgentInfo {
+  connected: boolean;
+  /** Video yozish yoqilganmi (admin sozlamasi) */
+  enabled: boolean;
+  retentionDays: number;
+  online: boolean;
+  lastSeenAt: string | null;
+  agentVersion: string | null;
+  tableIds: number[];
+  status: {
+    hostname?: string;
+    ffmpeg?: { ok: boolean; version?: string | null; error?: string | null };
+    disk?: { freeBytes?: number; usedBytes?: number; quotaBytes?: number; low?: boolean; stopped?: boolean };
+    cameras?: CameraAgentCamera[];
+  };
+}
+
+/** GET /cameras */
+export interface CamerasOverview {
+  /** Superadmin sinov rejimini yoqqanmi */
+  beta: boolean;
+  bot: { enabled: boolean; username: string | null };
+  agent: CameraAgentInfo | null;
+  stats: { videos7d: number; requested7d: number };
+}
+
+export type SessionVideoState = 'recording' | 'processing' | 'ready' | 'unavailable' | 'expired';
+export type SessionVideoClipState = 'pending' | 'recording' | 'recorded' | 'missing' | 'failed' | 'expired';
+
+/** O'yin videosi (GET /cameras/videos?sessionIds=) */
+export interface SessionVideo {
+  sessionId: number;
+  /** 8 belgili kod (bot uchun) */
+  code: string;
+  /** Ko'rsatish uchun: XXXX-XXXX */
+  displayCode: string;
+  state: SessionVideoState;
+  /** https://t.me/<bot>?start=<kod> — bot sozlanmagan bo'lsa null */
+  botLink: string | null;
+  startedAt: string;
+  endedAt: string | null;
+  expiresAt: string | null;
+  requestCount: number;
+  clips: Array<{
+    id: number;
+    tableId: number;
+    tableName: string | null;
+    startedAt: string;
+    endedAt: string | null;
+    state: SessionVideoClipState;
+    recordedSeconds: number;
+    sizeBytes: number;
+    parts: number;
+    /** Saytdagi pleyer uchun qismlar (eski server bermasa — yo'q) */
+    partList?: SessionVideoPart[];
+    error: string | null;
+  }>;
+}
+
+/** Video qismi: vaqt bo'lak boshidan sekundlarda */
+export interface SessionVideoPart {
+  startSec: number;
+  durationSec: number;
+  sizeBytes: number;
+  /** Saytda ko'rish mumkin (klub kompyuterida yoki serverda bor) */
+  available: boolean;
+}
+
+export type VideoPlaybackUnavailableReason = 'recording' | 'not_recorded' | 'lost' | 'expired' | 'deleted' | 'no_recorder';
+
+/** POST /cameras/videos/:sessionId/play javobi */
+export type VideoPlayback =
+  | { state: 'ready'; url: string; expiresAt: string; sizeBytes: number; durationSec: number }
+  | {
+      state: 'preparing';
+      /** Klub kompyuteri aloqada */
+      recorderOnline: boolean;
+      /** Kompyuter boshqa qismni yuklayapti — navbatda */
+      queued: boolean;
+      received: number | null;
+      size: number | null;
+    }
+  | { state: 'unavailable'; reason: VideoPlaybackUnavailableReason };
 
 /** Charxpalak sektori — faqat ko'rinish (ehtimollar serverda, maxfiy) */
 export interface PromoSegment {

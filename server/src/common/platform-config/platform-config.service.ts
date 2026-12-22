@@ -47,6 +47,13 @@ export interface PlatformConfig {
    * klublar uchun, har mavsumda bir marta (subscription/promo.service.ts).
    */
   newYearPromo: boolean;
+  /**
+   * O'YIN VIDEOSI (kamera integratsiyasi) — SINOV REJIMI. Yoqilganda klub admini
+   * «Kameralar (beta)» bo'limida klub kompyuterini video yozuvchi qilib ulay oladi:
+   * o'yin boshidan oxirigacha stol kamerasi yozadi, mijoz chekdagi kod bilan
+   * videoni Telegram botdan oladi (modules/cameras).
+   */
+  cameraBeta: boolean;
 }
 
 /**
@@ -59,6 +66,7 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
   trialTier: 'vip',
   newYearDecor: false,
   newYearPromo: false,
+  cameraBeta: false,
 };
 
 /**
@@ -182,8 +190,9 @@ export class PlatformConfigService {
     // Faqat aniq `true` yoqadi — eski yozuvda maydon yo'q bo'lsa o'chiq qoladi
     const newYearDecor = obj.newYearDecor === true;
     const newYearPromo = obj.newYearPromo === true;
+    const cameraBeta = obj.cameraBeta === true;
 
-    return { trialDays, expiryReminderDays, trialTier, newYearDecor, newYearPromo };
+    return { trialDays, expiryReminderDays, trialTier, newYearDecor, newYearPromo, cameraBeta };
   }
 
   private clampInt(raw: unknown, fallback: number, min: number, max: number): number {

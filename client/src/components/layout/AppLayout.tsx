@@ -14,6 +14,7 @@ import ShortcutsHelp from '../ui/ShortcutsHelp';
 import SheetGestures from '../ui/SheetGestures';
 import { NotificationsProvider } from '../../context/NotificationsContext';
 import { NewYearProvider, useNewYear } from '../../context/NewYearContext';
+import { useAdaptivePerf, usePerfMode } from '../../hooks/usePerfMode';
 import Snowfall from '../season/Snowfall';
 import '../../styles/workspace.css';
 import '../../styles/ios-glass.css';
@@ -47,6 +48,7 @@ const ROUTE_TITLE_KEYS: Record<string, string> = {
   '/staff': 'menu.staff',
   '/settings': 'menu.settings',
   '/telegram': 'menu.telegram',
+  '/cameras': 'menu.cameras',
   '/admin': 'menu.adminDashboard',
   '/admin/clubs': 'menu.clubs',
   '/admin/releases': 'menu.adminReleases',
@@ -65,10 +67,12 @@ const ROUTE_TITLE_KEYS: Record<string, string> = {
  *  - lg dan tor (mobil): Sider yashirin, menyu iOS sheet kabi pastdan ochiladi
  *    (pastki shisha menyudagi "Yana"), tortib yopiladi (SheetGestures)
  */
-/** Qor qatlami — faqat yoqilganda canvas yaratiladi (o'chiqda hech qanday yuk yo'q) */
+/** Qor qatlami — faqat yoqilganda canvas yaratiladi (o'chiqda hech qanday yuk yo'q);
+    yengil grafika rejimida kamroq parcha va kadr */
 const SnowLayer = () => {
   const { snowOn } = useNewYear();
-  return snowOn ? <Snowfall /> : null;
+  const lite = usePerfMode() === 'lite';
+  return snowOn ? <Snowfall lite={lite} /> : null;
 };
 
 const AppLayout = () => {
@@ -82,6 +86,9 @@ const AppLayout = () => {
 
   // Birinchi renderda screens bo'sh — desktop deb qaraladi (sakrashning oldini oladi)
   const isMobile = screens.lg === false;
+
+  // Avto grafika: skroll sekin bo'lsa shu qurilmada yengil rejimga o'tadi
+  useAdaptivePerf();
 
   useEffect(() => {
     setDrawerOpen(false);

@@ -8,8 +8,13 @@ a.tables-money__cell:hover { border-color: var(--gold-line); color: var(--text-p
 .tables-money__cell > span .anticon { font-size: 11px; color: var(--text-tertiary); }
 .tables-money__cell .tabular-nums { font-family: var(--font-mono); }
 .tables-money__cell.is-live { border-color: rgba(63, 214, 142, .22); background: linear-gradient(160deg, rgba(24, 119, 76, .14), var(--bg1) 60%); }
-.tables-money__cell.is-live > span:first-child::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--neon-green); box-shadow: 0 0 0 0 rgba(63, 214, 142, .5); animation: tables-live-dot 1.8s ease-out infinite; }
-@keyframes tables-live-dot { 0% { box-shadow: 0 0 0 0 rgba(63, 214, 142, .5); } 100% { box-shadow: 0 0 0 8px rgba(63, 214, 142, 0); } }
+/* Jonli nuqta. To'lqin alohida qatlamda (::after) faqat transform/opacity bilan
+   kengayadi — GPU kompozitori bajaradi, sahifa qayta chizilmaydi. (Oldingi box-shadow
+   animatsiyasi har kadrda qayta chizish + shisha xiralashtirishni qaytadan hisoblatardi.) */
+.tables-money__cell.is-live > span:first-child { position: relative; }
+.tables-money__cell.is-live > span:first-child::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--neon-green); }
+.tables-money__cell.is-live > span:first-child::after { content: ''; position: absolute; left: 0; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: rgba(63, 214, 142, .45); pointer-events: none; animation: tables-live-dot 1.8s ease-out infinite; }
+@keyframes tables-live-dot { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(3.2); opacity: 0; } }
 .tables-money__cell.is-wide { grid-column: span 2; }
 .tables-money__cell.is-muted strong { color: var(--gold); font-size: 14px; font-weight: 650; }
 /* Zonalar (zallar) */
@@ -160,20 +165,22 @@ button.tables-overview__metric:hover { background: var(--bg2); }
 /* Belgilangan vaqt belgisi: qolgan vaqt -> 5 daqiqa qolganda sariq -> tugaganda qizil va pulsatsiya */
 .table-plan-badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--info); background: rgba(95, 147, 184, .12); white-space: nowrap; }
 .table-plan-badge.is-soon { color: var(--warning); background: rgba(217, 161, 61, .14); }
-.table-plan-badge.is-expired { color: #fff; background: var(--error); animation: table-plan-pulse 1.4s ease-in-out infinite; }
-@keyframes table-plan-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(217, 84, 77, .55); } 50% { box-shadow: 0 0 0 6px rgba(217, 84, 77, 0); } }
+.table-plan-badge.is-expired { position: relative; color: #fff; background: var(--error); }
+.table-plan-badge.is-expired::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: 0 0 0 3px rgba(217, 84, 77, .5); pointer-events: none; animation: table-plan-pulse 1.4s ease-in-out infinite; }
+@keyframes table-plan-pulse { 0%, 100% { opacity: 0; transform: scale(1); } 50% { opacity: 1; transform: scale(1.04, 1.12); } }
 /*
  * O'YIN VAQTI TUGADI ("30 daqiqaga", "50 000 so'mga"): o'yin avtomatik to'xtagan, stol
  * chirog'i o'chgan, taymer va summa muzlagan — stol TO'LANMAGAN. Karta qizil miltillaydi,
  * "Hisob-kitob" tugmasi pulsatsiya qiladi, toki kassir hisob-kitob qilmaguncha yoki
  * uzaytirmaguncha. Harakatni kamaytirish sozlamasida — miltillashsiz, qizil holat qoladi.
+ * Barcha miltillashlar alohida qatlamda faqat opacity/transform bilan — stolning
+ * yog'och va mato teksturalari har kadrda qayta chizilmaydi (sahifa qotmaydi).
  */
 .pool-card.is-time-up .pool-card__felt { --felt-dim: .45; }
-.pool-card.is-time-up .pool-card__table { animation: table-time-up-glow 1.2s ease-in-out infinite; }
-@keyframes table-time-up-glow {
-  0%, 100% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -2px 0 rgba(0, 0, 0, .4), 0 0 0 2px rgba(236, 90, 79, .95), 0 0 22px 3px rgba(236, 90, 79, .55); }
-  50% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -2px 0 rgba(0, 0, 0, .4), 0 0 0 2px rgba(236, 90, 79, .22), 0 10px 26px rgba(0, 0, 0, .42); }
-}
+.pool-card.is-time-up .pool-card__table::after { content: ''; position: absolute; inset: 0; z-index: 6; border-radius: inherit;
+  box-shadow: 0 0 0 2px rgba(236, 90, 79, .95), 0 0 22px 3px rgba(236, 90, 79, .55); pointer-events: none;
+  animation: table-time-up-glow 1.2s ease-in-out infinite; }
+@keyframes table-time-up-glow { 0%, 100% { opacity: 1; } 50% { opacity: .2; } }
 .is-time-up .pool-ball { color: #fff; background: radial-gradient(circle at 32% 28%, #ffd2cc 0%, #e2564b 36%, #8f2219 100%); }
 .is-time-up .pool-chip { color: #ffb3ab; }
 .is-time-up .pool-card__timer { color: #ffb3ab; }
@@ -185,18 +192,21 @@ button.tables-overview__metric:hover { background: var(--bg2); }
 .pool-card__timeup b { font-size: 13px; font-weight: 700; }
 .pool-card__timeup em { font-style: normal; font-size: 12px; color: rgba(255, 236, 232, .92); }
 @keyframes table-time-up-blink { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
-.pool-card__primary.is-due.ant-btn, .table-row__primary.is-due.ant-btn { animation: table-due-pulse 1.2s ease-out infinite; }
-@keyframes table-due-pulse { 0% { box-shadow: 0 0 0 0 rgba(236, 90, 79, .75); } 100% { box-shadow: 0 0 0 10px rgba(236, 90, 79, 0); } }
+.pool-card__primary.is-due.ant-btn::after, .table-row__primary.is-due.ant-btn::after { content: ''; position: absolute; inset: 0; border-radius: inherit;
+  box-shadow: 0 0 0 2px rgba(236, 90, 79, .8); pointer-events: none; animation: table-due-pulse 1.2s ease-out infinite; }
+@keyframes table-due-pulse { 0% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.08, 1.4); } }
 .table-extend-btn.ant-btn { color: var(--error); border-color: rgba(236, 90, 79, .55); }
-.table-row.is-time-up { border-left-color: var(--error); animation: table-row-time-up 1.2s ease-in-out infinite; }
-@keyframes table-row-time-up { 0%, 100% { background: var(--bg1); } 50% { background: rgba(236, 90, 79, .13); } }
+.table-row.is-time-up { position: relative; isolation: isolate; border-left-color: var(--error); }
+.table-row.is-time-up::after { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: rgba(236, 90, 79, .13);
+  pointer-events: none; animation: table-row-time-up 1.2s ease-in-out infinite; }
+@keyframes table-row-time-up { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
 .table-plan-badge.is-time-up, .pool-card .table-plan-badge.is-time-up { color: #fff; background: var(--error); animation: table-time-up-blink 1.2s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
-  .pool-card.is-time-up .pool-card__table { animation: none;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -2px 0 rgba(0, 0, 0, .4), 0 0 0 2px var(--error), 0 10px 26px rgba(0, 0, 0, .42); }
-  .pool-card__timeup, .table-plan-badge.is-time-up, .pool-card .table-plan-badge.is-time-up,
-  .pool-card__primary.is-due.ant-btn, .table-row__primary.is-due.ant-btn { animation: none; }
-  .table-row.is-time-up { animation: none; background: rgba(236, 90, 79, .08); }
+  .pool-card.is-time-up .pool-card__table::after { animation: none; }
+  .pool-card__timeup, .table-plan-badge.is-time-up, .pool-card .table-plan-badge.is-time-up { animation: none; }
+  .pool-card__primary.is-due.ant-btn::after, .table-row__primary.is-due.ant-btn::after,
+  .table-plan-badge.is-expired::after, .tables-money__cell.is-live > span:first-child::after { animation: none; opacity: 0; }
+  .table-row.is-time-up::after { animation: none; opacity: .6; }
 }
 .table-row__warning { grid-area: warn; display: flex; align-items: center; gap: 6px; margin: 6px 0 0; color: var(--warning); font-size: 11px; }
 .table-pos-modal .ant-modal-content { display: flex; flex-direction: column; max-height: calc(100dvh - 32px); padding: 24px; }

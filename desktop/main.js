@@ -37,6 +37,7 @@ const path = require('node:path');
 const { offlineFallbackHtml } = require('./offline');
 const { initUpdater, stopUpdater } = require('./updater');
 const { initLights } = require('./lights');
+const { initCameras } = require('./cameras');
 const { findDangerousSwitch, resolveAppUrl, sameOrigin, safeExternal, trustedSender } = require('./security');
 
 /** Ichiga yig'ilgan server manzili: package.json "billiardclubServer" yoki ishlab turgan xizmat */
@@ -132,6 +133,10 @@ let mainWindow = null;
  * ishga tushadi. Butunlay chiqish — belgining menyusidagi "Chiqish".
  */
 let lights = null;
+/** Kameralar (sinov rejimi): o'yin videolarini yozadi — u ham fon rejimini talab qiladi */
+let cameras = null;
+/** Fon rejimi kerakmi: chiroq markazi yoki kamera yozuvchisi yoqilgan */
+const backgroundWanted = () => Boolean(lights?.isEnabled() || cameras?.isEnabled());
 let tray = null;
 let quitting = false;
 let backgroundHintShown = false;
@@ -178,7 +183,7 @@ const createWindow = () => {
   // Windows bilan birga (fon rejimida) ishga tushganda oyna yashirin qoladi:
   // sahifa baribir yuklanadi — kassa navbati yuboriladi, chiroq holati keladi.
   mainWindow.once('ready-to-show', () => {
-    if (!(startHidden && lights?.isEnabled())) mainWindow.show();
+    if (!(startHidden && backgroundWanted())) mainWindow.show();
   });
 
   /* --- Navigatsiya cheklovlari: qobiq FAQAT o'z ilovasini ko'rsatadi --- */
@@ -244,8 +249,8 @@ const createWindow = () => {
    * buni bilishi va aloqa tiklanguncha kutishi kerak.
    */
   mainWindow.on('close', (event) => {
-    // Chiroq markazi yoqilgan: dastur yopilmaydi, fonda ishlashda davom etadi
-    if (!quitting && lights?.isEnabled()) {
+    // Chiroq markazi yoki kameralar yoqilgan: dastur yopilmaydi, fonda ishlashda davom etadi
+    if (!quitting && backgroundWanted()) {
       event.preventDefault();
       saveWindowState(mainWindow);
       mainWindow.hide();
@@ -253,7 +258,7 @@ const createWindow = () => {
         backgroundHintShown = true;
         new Notification({
           title: 'Billiard Club fonda ishlayapti',
-          body: "Chiroqlar boshqarilmoqda. Ochish yoki chiqish — soat yonidagi belgidan.",
+          body: `${[lights?.isEnabled() ? 'Chiroqlar boshqarilmoqda' : null, cameras?.isEnabled() ? "o'yinlar videoga yozilmoqda" : null].filter(Boolean).join(', ')}. Ochish yoki chiqish — soat yonidagi belgidan.`,
         }).show();
       }
       return;
@@ -309,18 +314,25 @@ const quitFully = () => {
  * ishga tushish shunga moslanadi.
  */
 const applyBackgroundMode = (enabled) => {
-  if (enabled && !tray) {
-    const icon = path.join(__dirname, 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
+  if (enabled) {
+    // Menyu har safar yangilanadi: chiroq markazi va/yoki kameralar
+    const lightsOn = Boolean(lights?.isEnabled());
+    const camerasOn = Boolean(cameras?.isEnabled());
+    const working = [lightsOn ? 'Chiroq markazi ishlamoqda' : null, camerasOn ? "Kameralar o'yinlarni yozmoqda" : null].filter(Boolean);
+    const stops = [lightsOn ? 'chiroqlar boshqarilmaydi' : null, camerasOn ? 'video yozilmaydi' : null].filter(Boolean);
     try {
-      tray = new Tray(icon);
-      tray.setToolTip('Billiard Club — chiroq markazi ishlamoqda');
+      if (!tray) {
+        const icon = path.join(__dirname, 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
+        tray = new Tray(icon);
+        tray.on('click', showWindow);
+      }
+      tray.setToolTip(`Billiard Club — ${working.join(', ').toLowerCase() || 'fonda ishlamoqda'}`);
       tray.setContextMenu(Menu.buildFromTemplate([
         { label: 'Billiard Club ni ochish', click: showWindow },
-        { label: 'Chiroq markazi ishlamoqda', enabled: false },
+        ...working.map((label) => ({ label, enabled: false })),
         { type: 'separator' },
-        { label: 'Chiqish (chiroqlar boshqarilmaydi)', click: quitFully },
+        { label: `Chiqish (${stops.join(', ') || 'fon ishi to‘xtaydi'})`, click: quitFully },
       ]));
-      tray.on('click', showWindow);
     } catch {
       tray = null; // belgi chiqmasa ham dastur ishlayveradi
     }
@@ -484,9 +496,16 @@ if (dangerousSwitch) {
       appUrl: APP_URL,
       getWindow: () => mainWindow,
       isTrusted: (event) => trustedSender(event, mainWindow, APP_ORIGIN),
-      onEnabledChange: applyBackgroundMode,
+      onEnabledChange: () => applyBackgroundMode(backgroundWanted()),
     });
-    applyBackgroundMode(lights.isEnabled());
+    // Kameralar ham oynadan oldin: kompyuter yoqilganda o'yinlar yashirin rejimda yoziladi
+    cameras = initCameras({
+      appUrl: APP_URL,
+      getWindow: () => mainWindow,
+      isTrusted: (event) => trustedSender(event, mainWindow, APP_ORIGIN),
+      onEnabledChange: () => applyBackgroundMode(backgroundWanted()),
+    });
+    applyBackgroundMode(backgroundWanted());
     createWindow();
 
     initUpdater({
@@ -532,7 +551,7 @@ if (dangerousSwitch) {
 
   app.on('window-all-closed', () => {
     // Fon rejimida oyna yopiq bo'lishi normal holat — dastur ishlashda davom etadi
-    if (!quitting && lights?.isEnabled()) return;
+    if (!quitting && backgroundWanted()) return;
     stopUpdater();
     if (process.platform !== 'darwin') app.quit();
   });
@@ -540,6 +559,8 @@ if (dangerousSwitch) {
   app.on('will-quit', () => {
     // Chiroq holati diskka yoziladi (qayta ochilganda internetsiz ham tiklanadi)
     void lights?.stop();
+    // ffmpeg jarayonlari dastur bilan birga to'xtashi SHART (Windows ularni o'zi o'ldirmaydi)
+    cameras?.killNow();
   });
 
   /** Renderer yuborilmagan amallar sonini xabar qiladi (preload orqali) */

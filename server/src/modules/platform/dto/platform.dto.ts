@@ -103,6 +103,11 @@ export class UpdatePlatformConfigDto {
   @IsOptional()
   @IsBoolean()
   newYearPromo?: boolean;
+
+  /** O'yin videosi (kamera integratsiyasi) — sinov rejimi */
+  @IsOptional()
+  @IsBoolean()
+  cameraBeta?: boolean;
 }
 
 /** Klub ma'lumotlari konsolining sahifalash parametrlari */

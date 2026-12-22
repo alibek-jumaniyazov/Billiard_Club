@@ -226,26 +226,6 @@ h1.ant-typography, h2.ant-typography, h3.ant-typography, h4.ant-typography,
   border-color: var(--gold-line);
 }
 
-/* Faol stol kartasi — nozik zumrad/oltin nur, yangi palitraga moslangan */
-@keyframes glow-active {
-  0%,
-  100% {
-    box-shadow:
-      0 0 0 1px rgba(212, 175, 55, 0.35),
-      0 0 16px rgba(75, 212, 140, 0.1);
-  }
-  50% {
-    box-shadow:
-      0 0 0 1px rgba(212, 175, 55, 0.5),
-      0 0 24px rgba(75, 212, 140, 0.2);
-  }
-}
-
-.table-card-active {
-  animation: glow-active 2.6s ease-in-out infinite;
-  border-color: var(--gold) !important; /* antd Card chegarasidan ustun kelish uchun */
-}
-
 /* Jonli taymer displeyi — tablo kabi aniq raqamlar */
 .timer-display {
   font-family: var(--font-mono);

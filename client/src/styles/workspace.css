@@ -51,7 +51,21 @@
 .workspace-section-heading p { color: var(--text-tertiary); font-size: 12px; margin-top: 5px; }
 .session-workspace-link { display: flex; align-items: center; gap: 12px; padding: 12px 6px; border-bottom: 1px solid var(--border-subtle); border-radius: 6px; }
 .session-workspace-link:hover { background: var(--bg2); }
-.workspace-shell .table-card-active { animation: none; }
+/* O'yinlar tarixi — telefon kartalari (pages/sessions/SessionCards.tsx) */
+.session-mcards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.session-mcard { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: var(--ui-radius-lg, 14px); background: var(--lg-fill, var(--bg2)); cursor: pointer; transition: background-color .2s ease; -webkit-tap-highlight-color: transparent; }
+.session-mcard:active { background: var(--lg-fill-strong, var(--bg2)); }
+.session-mcard:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.session-mcard__top { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.session-mcard__table { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session-mcard__moved { color: var(--gold); font-size: 12px; }
+.session-mcard__meta { display: flex; flex-wrap: wrap; gap: 6px; font-size: 12.5px; color: var(--text-secondary); min-width: 0; }
+.session-mcard__meta > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 60%; }
+.session-mcard__bottom { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-weight: 600; }
+.session-mcard__duration { color: var(--text-secondary); }
+.session-mcard__tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.session-mcard__tags .ant-tag { margin: 0; }
+.session-mcards__pager { display: flex; justify-content: center; margin-top: 12px; }
 .workspace-shell .timer-paused { animation: none; color: var(--warning); }
 .reservation-day-picker { display: flex; gap: 6px; align-items: center; min-width: 0; }
 .reservation-item .ant-space { row-gap: 8px !important; }

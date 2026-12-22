@@ -10,8 +10,12 @@
  *  - pastki menyu — suzuvchi shisha kapsula, faol band ostida siljiydigan "linza";
  *  - prujinali (spring) animatsiyalar, bosilganda siqilish.
  *
- * Unumdorlik: kuchli blur faqat "xrom" qatlamlarda (header, pastki menyu, sheet,
- * menyular). Kartalar telefonda blur'siz — arzon Android planshetlarda ham silliq.
+ * Unumdorlik (o'lchab tekshirilgan): backdrop-filter faqat ORTIDA haqiqiy kontent
+ * suzib o'tadigan "xrom" qatlamlarda — header, pastki menyu, modal/drawer, menyular,
+ * bildirishnomalar. Kartalar, yon menyu, panellar ortida faqat silliq gradient bor:
+ * uni xiralashtirish ko'zga deyarli farq qilmaydi, lekin har skroll kadrida va ichidagi
+ * har animatsiyada GPU uni qaytadan hisoblaydi — ular endi oddiy yarim shaffof yuza.
+ * html[data-perf="lite"] (yengil grafika, utils/perfMode.ts) — shisha butunlay o'chadi.
  * Brauzer backdrop-filter bilmasa — yuzalar to'q (shaffof emas) bo'lib qoladi.
  */
 
@@ -30,8 +34,9 @@
   --lg-fill: rgba(23, 20, 15, 0.05);
   --lg-fill-strong: rgba(23, 20, 15, 0.08);
   --lg-shadow-float: 0 18px 50px rgba(23, 20, 15, 0.16), 0 4px 14px rgba(23, 20, 15, 0.08);
-  --lg-blur: blur(22px) saturate(185%);
-  --lg-blur-strong: blur(34px) saturate(200%);
+  /* Kichikroq radius — ko'rinish deyarli bir xil, GPU ishi ancha kam */
+  --lg-blur: blur(16px) saturate(170%);
+  --lg-blur-strong: blur(24px) saturate(180%);
   --lg-mask: rgba(23, 20, 15, 0.28);
   --lg-lens: rgba(255, 255, 255, 0.78);
   --lg-ambient-1: rgba(31, 122, 82, 0.13);
@@ -157,11 +162,10 @@
   border-radius: 999px !important;
 }
 
-/* --------------------------------------------------- Yon menyu (desktop) — shisha */
+/* ------------------------------------- Yon menyu (desktop) — shisha tusi, blur'siz
+   (ortida faqat qo'zg'almas fon gradienti: xiralashtirish ko'rinmasdi, GPU ga yuk edi) */
 .workspace-shell .app-sider.ant-layout-sider {
-  background: var(--lg-tint) !important;
-  -webkit-backdrop-filter: var(--lg-blur);
-  backdrop-filter: var(--lg-blur);
+  background: var(--lg-tint-strong) !important;
   border-right: 0;
   box-shadow: 1px 0 0 var(--lg-stroke-soft);
 }
@@ -193,19 +197,12 @@
 .workspace-shell .ant-card .ant-card-head + .ant-card-body {
   padding-top: 4px;
 }
-/* Katta ekranda kartalar ham haqiqiy shisha (GPU kuchli) */
-@media (min-width: 992px) and (pointer: fine) {
-  .workspace-shell .ant-card {
-    -webkit-backdrop-filter: blur(18px) saturate(170%);
-    backdrop-filter: blur(18px) saturate(170%);
-  }
-}
-/* Ichma-ich kartalar (karta ichidagi karta) — qo'shimcha soya va blur kerak emas */
+/* Kartalarda backdrop-filter YO'Q: skrollda har kadr 10+ karta qayta xiralashtirilib
+   kadr vaqti ikki baravar oshardi (o'lchangan). Shisha tusi — yarim shaffof fon. */
+/* Ichma-ich kartalar (karta ichidagi karta) — qo'shimcha soya kerak emas */
 .workspace-shell .ant-card .ant-card {
   background: var(--lg-fill);
   box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 
 /* Jadval sarlavhasi — shisha ustida yengil */
@@ -356,8 +353,6 @@
 /* Ogohlantirish bloklari — rangli shisha */
 .ant-alert {
   border-radius: var(--ui-radius-md);
-  -webkit-backdrop-filter: var(--lg-blur);
-  backdrop-filter: var(--lg-blur);
   box-shadow: var(--lg-highlight);
 }
 .ant-alert-info { background: color-mix(in srgb, var(--info) 10%, var(--lg-card)); border-color: transparent; }
@@ -493,10 +488,10 @@ html .shift-kpi.is-accent {
 
 /* ---------------------------------------------------------------- Modallar
    Desktop: shisha "alert" — markazda, prujina bilan kattalashib chiqadi. */
+/* Niqob blur'siz: butun ekranni xiralashtirish modal ochilish animatsiyasining
+   har kadrida qayta hisoblanardi — arzon qurilmalarda modal "tutilib" ochilardi */
 .ant-modal-root .ant-modal-mask {
   background: var(--lg-mask);
-  -webkit-backdrop-filter: blur(3px);
-  backdrop-filter: blur(3px);
 }
 .ant-modal .ant-modal-content {
   background: var(--lg-tint-strong);
@@ -875,8 +870,6 @@ html .workday-panel {
   background: var(--lg-card);
   border: 0;
   box-shadow: var(--lg-highlight), var(--lg-shadow);
-  -webkit-backdrop-filter: var(--lg-blur);
-  backdrop-filter: var(--lg-blur);
 }
 html .tables-overview {
   border-radius: var(--ui-radius-xl);
@@ -1014,16 +1007,10 @@ html .pool-card__idle {
   padding: 12px 14px;
   border: 0;
   border-radius: 16px;
+  /* "Tutunli shisha" blur'siz: ortidagi mato bir tekis — farq ko'rinmaydi, taymer
+     har soniya yangilanganda esa stol qayta xiralashtirilmaydi */
   background: rgba(0, 0, 0, 0.24);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
-}
-@media (pointer: fine) {
-  html .pool-card__live,
-  html .pool-card__idle {
-    background: rgba(0, 0, 0, 0.18);
-    -webkit-backdrop-filter: blur(10px) saturate(150%);
-    backdrop-filter: blur(10px) saturate(150%);
-  }
 }
 html .pool-card__live {
   align-items: center;
@@ -1149,6 +1136,39 @@ html .workday-action--primary:hover {
     --lg-tint-strong: var(--bg-elevated);
     --lg-card: var(--bg1);
   }
+}
+
+/* ------------------------------------------- Yengil grafika: html[data-perf="lite"]
+   Arzon planshet / eski kompyuter / "shaffoflikni kamaytirish" yoqilgan qurilma —
+   yoki foydalanuvchi o'zi tanlagan (profil menyusi → Grafika). utils/perfMode.ts:
+   avto rejim skroll tezligini o'lchab o'zi yoqadi. Shisha o'rniga to'q yuzalar,
+   bezak animatsiyalari va "suzish" effektlari yo'q — ma'lumot va ogohlantirishlar o'sha. */
+/* html:root — :root[data-theme='dark'] dagi shisha tokenlaridan ustun kelsin */
+html:root[data-perf='lite'] {
+  --lg-tint: var(--bg-elevated);
+  --lg-tint-strong: var(--bg-elevated);
+  --lg-card: var(--bg1);
+}
+html[data-perf='lite'] *,
+html[data-perf='lite'] *::before,
+html[data-perf='lite'] *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html[data-perf='lite'] .workspace-shell::before,
+html[data-perf='lite'] .mobile-navigation::before {
+  display: none;
+}
+html[data-perf='lite'] .tables-money__cell.is-live > span:first-child::after {
+  animation: none;
+  opacity: 0;
+}
+html[data-perf='lite'] .pool-card,
+html[data-perf='lite'] .pool-card:hover,
+html[data-perf='lite'] .mobile-navigation {
+  animation: none;
+  transform: none;
+  transition: none;
 }
 
 /* Harakat kamaytirilgan: prujina va siljishlar yo'q (index.css ham o'chiradi) */

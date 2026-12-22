@@ -32,6 +32,24 @@ const APP_VERSION = (() => {
   return found ? found.slice(prefix.length) : '0.0.0';
 })();
 
+/** Kamera maydonlari — faqat ma'lum, oddiy turdagi qiymatlar o'tadi */
+const cleanCamera = (camera) => {
+  const c = camera && typeof camera === 'object' ? camera : {};
+  const text = (value, max) => (typeof value === 'string' ? value.slice(0, max) : '');
+  return {
+    id: text(c.id, 40) || null,
+    name: text(c.name, 60),
+    vendor: text(c.vendor, 20),
+    host: text(c.host, 253),
+    port: Number(c.port) || null,
+    channel: Number(c.channel) || 1,
+    stream: c.stream === 'main' ? 'main' : 'sub',
+    username: text(c.username, 64),
+    url: text(c.url, 500),
+    tableIds: Array.isArray(c.tableIds) ? c.tableIds.slice(0, 32).map(Number).filter(Number.isInteger) : [],
+  };
+};
+
 contextBridge.exposeInMainWorld('billiardclubDesktop', {
   isDesktop: true,
   version: APP_VERSION,
@@ -127,6 +145,36 @@ contextBridge.exposeInMainWorld('billiardclubDesktop', {
       const handler = (_event, status) => callback(status);
       ipcRenderer.on('billiardclub:lights:status', handler);
       return () => ipcRenderer.removeListener('billiardclub:lights:status', handler);
+    },
+  },
+
+  /**
+   * KAMERALAR (sinov rejimi) — o'yin videolarini shu kompyuter yozadi.
+   * Token va kamera parollari faqat BIR yo'nalishda o'tadi (sahifa -> asosiy jarayon),
+   * sahifa faqat «parol saqlangan» belgisini ko'radi. FFmpeg yo'li faqat tizim oynasida tanlanadi.
+   */
+  cameras: {
+    status: () => ipcRenderer.invoke('billiardclub:cameras:status'),
+    enable: (token) => ipcRenderer.invoke('billiardclub:cameras:enable', { token: String(token ?? '') }),
+    disable: () => ipcRenderer.invoke('billiardclub:cameras:disable'),
+    save: (camera, password) => ipcRenderer.invoke('billiardclub:cameras:save', {
+      camera: cleanCamera(camera),
+      password: typeof password === 'string' ? password : null,
+    }),
+    remove: (id) => ipcRenderer.invoke('billiardclub:cameras:remove', { id: String(id ?? '') }),
+    test: (camera, password) => ipcRenderer.invoke('billiardclub:cameras:test', {
+      camera: cleanCamera(camera),
+      password: typeof password === 'string' ? password : null,
+    }),
+    chooseFfmpeg: () => ipcRenderer.invoke('billiardclub:cameras:choose-ffmpeg'),
+    detectFfmpeg: () => ipcRenderer.invoke('billiardclub:cameras:detect-ffmpeg'),
+    setQuota: (gb) => ipcRenderer.invoke('billiardclub:cameras:set-quota', { gb: Number(gb) }),
+    openFolder: () => ipcRenderer.invoke('billiardclub:cameras:open-folder'),
+    onStatus: (callback) => {
+      if (typeof callback !== 'function') return () => {};
+      const handler = (_event, status) => callback(status);
+      ipcRenderer.on('billiardclub:cameras:status', handler);
+      return () => ipcRenderer.removeListener('billiardclub:cameras:status', handler);
     },
   },
 });

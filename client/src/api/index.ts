@@ -13,6 +13,10 @@ import type {
   BarSaleResult,
   BilliardTable,
   BridgeTokenResult,
+  CameraAgentInfo,
+  CamerasOverview,
+  SessionVideo,
+  VideoPlayback,
   CashShift,
   Category,
   ChangePasswordPayload,
@@ -132,6 +136,28 @@ const del = async <T>(url: string, body?: object): Promise<ApiResponse<T>> =>
   (await client.delete<ApiResponse<T>>(url, { data: body })).data;
 const patch = async <T>(url: string, body?: object): Promise<ApiResponse<T>> =>
   (await client.patch<ApiResponse<T>>(url, body)).data;
+
+/**
+ * Kameralar (sinov rejimi): klub kompyuteri o'yin videolarini yozadi, mijoz chekdagi kod
+ * bilan videoni Telegram botdan oladi.
+ */
+export const camerasApi = {
+  overview: () => get<CamerasOverview>('/cameras'),
+  /** Yangi agent tokeni (eskisi darhol bekor bo'ladi) — faqat desktop dasturga uzatiladi */
+  issueToken: () => post<{ token: string }>('/cameras/token', {}),
+  update: (body: { enabled?: boolean; retentionDays?: number }) => patch<CameraAgentInfo>('/cameras', body),
+  disconnect: () => del<null>('/cameras/agent'),
+  /** O'yinlar videolari (ko'pi bilan 100 ta sessiya) */
+  sessionVideos: (sessionIds: number[]) =>
+    get<SessionVideo[]>('/cameras/videos', { sessionIds: sessionIds.slice(0, 100).join(',') }),
+  deleteVideo: (sessionId: number) => del<null>(`/cameras/videos/${sessionId}`),
+  /**
+   * Saytdagi pleyer: qism serverda bo'lsa — imzoli havola (`url` API ildiziga nisbatan),
+   * bo'lmasa klub kompyuteridan so'raladi va holat qaytadi (pleyer takrorlab so'raydi).
+   */
+  play: (sessionId: number, clipId: number, part: number) =>
+    post<VideoPlayback>(`/cameras/videos/${sessionId}/play`, { clipId, part }),
+};
 
 /** Klub egasi uchun Telegram bot (faqat admin): ulash, sozlash, sinov va namuna */
 export const ownerTelegramApi = {
@@ -664,6 +690,8 @@ export const publicApi = {
       trialDays: number;
       /** Yangi yil bezagi (qor) superadmin tomonidan yoqilganmi */
       newYearDecor?: boolean;
+      /** Kameralar sinov rejimi yoqilganmi (menyu va o'yin tarixidagi video) */
+      cameraBeta?: boolean;
       trialVerification: { method: 'telegram'; available: boolean };
     }>('/public/config'),
   startTrialVerification: (body: { website?: string }) =>

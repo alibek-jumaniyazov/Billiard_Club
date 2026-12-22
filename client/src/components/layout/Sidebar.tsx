@@ -20,6 +20,7 @@ import {
   PieChartOutlined,
   PlayCircleOutlined,
   SendOutlined,
+  VideoCameraOutlined,
   SettingOutlined,
   ShopOutlined,
   SolutionOutlined,
@@ -36,6 +37,7 @@ import { ROLE_COLORS } from '../../constants';
 import { TOKENS } from '../../theme/tokens';
 import { BrandLogo } from '../ui';
 import { useEntitlements, useTiersConfig } from '../../hooks/useEntitlements';
+import { useCameraBeta } from '../../hooks/useCameraBeta';
 import type { FeatureKey } from '../../types';
 import { minTierFor, tierName } from '../../utils/tiers';
 
@@ -67,6 +69,7 @@ const Sidebar = ({ collapsed, inDrawer = false, onNavigate }: SidebarProps) => {
   const { user, hasRole } = useAuth();
   const { can } = useEntitlements();
   const tiersConfig = useTiersConfig();
+  const cameraBeta = useCameraBeta();
   const navigate = useNavigate();
   const location = useLocation();
   const { token } = theme.useToken();
@@ -209,6 +212,8 @@ const Sidebar = ({ collapsed, inDrawer = false, onNavigate }: SidebarProps) => {
                 { key: '/feedback', icon: <CommentOutlined />, label: t('menu.feedback') },
                 // Klub egasining Telegram hisobotlari — superadmin ko'rishida ochilmaydi
                 { key: '/telegram', icon: <SendOutlined />, label: t('menu.telegram') },
+                // Kameralar — sinov rejimi (platformada yoqilganda)
+                ...(cameraBeta ? [{ key: '/cameras', icon: <VideoCameraOutlined />, label: t('menu.cameras') }] : []),
               ]),
           { key: '/settings', icon: <SettingOutlined />, label: t('menu.settings') },
         ],
@@ -247,7 +252,7 @@ const Sidebar = ({ collapsed, inDrawer = false, onNavigate }: SidebarProps) => {
         : group,
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [collapsed, hasRole, t, isSuperadmin, viewing?.id, can, tiersConfig, i18n.language]);
+  }, [collapsed, hasRole, t, isSuperadmin, viewing?.id, can, tiersConfig, i18n.language, cameraBeta]);
 
   // /admin/* sahifalarida to'liq yo'l tanlanadi; klub sahifalarida birinchi segment
   const selectedKey = location.pathname.startsWith('/admin')

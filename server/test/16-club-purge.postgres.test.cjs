@@ -84,10 +84,32 @@ async function seedClub(name) {
       [c, table, u, customer],
     )
   ).id;
-  await database.query(
-    `INSERT INTO session_segments ("sessionId", "tableId", "pricePerHour", "startedAt") VALUES ($1, $2, 30000, now() - interval '2 hours')`,
-    [session, table],
-  );
+  const segment = (
+    await one(
+      `INSERT INTO session_segments ("sessionId", "tableId", "pricePerHour", "startedAt") VALUES ($1, $2, 30000, now() - interval '2 hours') RETURNING id`,
+      [session, table],
+    )
+  ).id;
+  // O'yin videosi (kameralar): yozuvchi, video, bo'lak va bot so'rovi
+  await database.query(`INSERT INTO camera_agents ("clubId", "tokenHash") VALUES ($1, $2)`, [c, `camera_${s}`]);
+  const video = (
+    await one(
+      `INSERT INTO session_videos ("clubId", "sessionId", code, "startedAt") VALUES ($1, $2, $3, now() - interval '2 hours') RETURNING id`,
+      [c, session, `PRG${String(s).padStart(5, '0')}`],
+    )
+  ).id;
+  const clip = (
+    await one(
+      `INSERT INTO session_video_clips ("videoId", "clubId", "segmentId", "tableId", "startedAt") VALUES ($1, $2, $3, $4, now() - interval '2 hours') RETURNING id`,
+      [video, c, segment, table],
+    )
+  ).id;
+  await database.query(`INSERT INTO replay_requests ("videoId", "clipId", "clubId", "chatId") VALUES ($1, $2, $3, $4)`, [
+    video,
+    clip,
+    c,
+    900000 + s,
+  ]);
   const order = (
     await one(
       `INSERT INTO orders ("clubId", "sessionId", "tableId", "userId", status, "totalAmount") VALUES ($1, $2, $3, $4, 'closed', 16000) RETURNING id`,

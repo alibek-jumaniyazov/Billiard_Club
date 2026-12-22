@@ -398,6 +398,13 @@ const messages: Record<Language, Record<string, string>> = {
     'releases.tooLarge': "Fayl juda katta (eng ko'pi {max} MB)",
     'releases.uploadNotFound': "Yuklash topilmadi yoki muddati o'tgan — qaytadan boshlang",
     'releases.uploadIncomplete': "Fayl oxirigacha yuklanmadi — qaytadan urinib ko'ring",
+    // O'yin videosi (kameralar, beta)
+    'cameras.betaDisabled': "O'yin videosi (kameralar) hozircha yoqilmagan — platforma administratoriga murojaat qiling",
+    'cameras.notConnected': 'Video yozuvchi kompyuter hali ulanmagan',
+    'cameras.settingsSaved': 'Kamera sozlamalari saqlandi',
+    'cameras.disconnected': 'Video yozuvchi kompyuter uzildi',
+    'cameras.videoNotFound': "Bu o'yin uchun video yo'q",
+    'cameras.videoDeleted': "O'yin videosi o'chirildi",
   },
   ru: {
     // Auth
@@ -783,6 +790,13 @@ const messages: Record<Language, Record<string, string>> = {
     'releases.tooLarge': 'Файл слишком большой (не более {max} МБ)',
     'releases.uploadNotFound': 'Загрузка не найдена или устарела — начните заново',
     'releases.uploadIncomplete': 'Файл загружен не полностью — попробуйте ещё раз',
+    // Видео игры (камеры, бета)
+    'cameras.betaDisabled': 'Видео игр (камеры) пока не включено — обратитесь к администратору платформы',
+    'cameras.notConnected': 'Компьютер для записи видео ещё не подключён',
+    'cameras.settingsSaved': 'Настройки камер сохранены',
+    'cameras.disconnected': 'Компьютер записи видео отключён',
+    'cameras.videoNotFound': 'Для этой игры нет видео',
+    'cameras.videoDeleted': 'Видео игры удалено',
   },
 };
 

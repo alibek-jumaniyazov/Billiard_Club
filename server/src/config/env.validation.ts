@@ -40,6 +40,19 @@ export const envValidationSchema = Joi.object({
   OWNER_TELEGRAM_BOT_TOKEN: Joi.string().allow('').optional(),
   OWNER_TELEGRAM_BOT_USERNAME: Joi.string().pattern(/^[A-Za-z][A-Za-z0-9_]{4,31}$/).allow('').optional(),
   OWNER_TELEGRAM_WEBHOOK_SECRET: Joi.string().pattern(/^[A-Za-z0-9_-]{32,256}$/).allow('').optional(),
+  // O'yin videosi boti (kameralar, beta) — IXTIYORIY. Bo'sh bo'lsa video yozilaveradi,
+  // faqat mijozga bot orqali berish o'chiq turadi
+  REPLAY_TELEGRAM_BOT_TOKEN: Joi.string().allow('').optional(),
+  REPLAY_TELEGRAM_BOT_USERNAME: Joi.string().pattern(/^@?[A-Za-z][A-Za-z0-9_]{4,31}$/).allow('').optional(),
+  REPLAY_TELEGRAM_WEBHOOK_SECRET: Joi.string().pattern(/^[A-Za-z0-9_-]{32,256}$/).allow('').optional(),
+  // O'z Bot API serveringiz (local Bot API — 2000 MB gacha fayl); bo'sh — api.telegram.org
+  REPLAY_TELEGRAM_API_BASE: Joi.string().uri({ scheme: ['http', 'https'] }).allow('').optional(),
+  REPLAY_MAX_PART_MB: Joi.number().min(5).max(1900).allow('').optional(),
+  // Vaqtinchalik papka: yuklanayotgan qismlar va saytdagi pleyer keshi `web/` (bo'sh — tizim temp)
+  REPLAY_UPLOAD_DIR: Joi.string().allow('').optional(),
+  // Saytda ko'rish keshi: qism umri (soat) va umumiy hajm (MB)
+  REPLAY_WEB_CACHE_HOURS: Joi.number().min(1).max(72).allow('').optional(),
+  REPLAY_WEB_CACHE_MB: Joi.number().min(100).max(102400).allow('').optional(),
 
   SUPERADMIN_USERNAME: Joi.string().optional(),
   SUPERADMIN_PASSWORD: Joi.string().optional(),

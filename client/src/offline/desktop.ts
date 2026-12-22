@@ -164,6 +164,97 @@ export interface DesktopLightsBridge {
   onStatus: (cb: (status: LightHubStatus) => void) => () => void;
 }
 
+/* ------------------------------------------------ Kameralar (desktop/cameras.js) */
+
+export interface DesktopCameraState {
+  id: string;
+  online: boolean;
+  recording: boolean;
+  lastError: string | null;
+  codec: string | null;
+  width: number | null;
+  height: number | null;
+}
+
+/** Shu kompyuterda saqlangan kamera — parolsiz (faqat «parol saqlangan» belgisi) */
+export interface DesktopCamera {
+  id: string;
+  name: string;
+  vendor: string;
+  host: string;
+  port: number;
+  channel: number;
+  stream: 'main' | 'sub';
+  username: string;
+  url: string;
+  tableIds: number[];
+  hasPassword: boolean;
+  state: DesktopCameraState | null;
+}
+
+/** Saqlash/sinov uchun kamera ma'lumoti (parol alohida uzatiladi) */
+export interface DesktopCameraInput {
+  id?: string | null;
+  name: string;
+  vendor: string;
+  host?: string;
+  port?: number | null;
+  channel?: number;
+  stream?: 'main' | 'sub';
+  username?: string;
+  url?: string;
+  tableIds: number[];
+}
+
+export interface DesktopCamerasStatus {
+  available: boolean;
+  error: string | null;
+  encryption: boolean;
+  enabled: boolean;
+  running: boolean;
+  ffmpeg: { ok: boolean; version: string | null; path: string | null };
+  quotaGb: number;
+  storageDir: string;
+  agent: {
+    connected: boolean;
+    authFailed: boolean;
+    lastError: string | null;
+    serverEnabled: boolean;
+    retentionDays: number;
+    disk: { freeBytes?: number; usedBytes?: number; quotaBytes?: number; low?: boolean; stopped?: boolean } | null;
+    clips: { recording: number; waiting: number; recorded: number };
+    uploads: { queued: number; active: boolean; last: { at: string; result: string; error?: string } | null };
+  } | null;
+  cameras: DesktopCamera[];
+  vendors: Array<{ id: string; label: string; port: number }>;
+}
+
+export interface DesktopCameraTestResult {
+  ok: boolean;
+  error: string | null;
+  /** JPEG (base64) — kameradan olingan bitta kadr */
+  jpeg: string | null;
+  codec: string | null;
+  width: number | null;
+  height: number | null;
+}
+
+export interface DesktopCamerasBridge {
+  status: () => Promise<DesktopCamerasStatus>;
+  enable: (token: string) => Promise<DesktopCamerasStatus>;
+  disable: () => Promise<DesktopCamerasStatus>;
+  /** password: null — o'zgartirmaslik (manzil o'zgarsa saqlangan parol o'chadi) */
+  save: (camera: DesktopCameraInput, password: string | null) =>
+    Promise<{ camera: DesktopCamera; passwordCleared: boolean; status: DesktopCamerasStatus }>;
+  remove: (id: string) => Promise<DesktopCamerasStatus>;
+  test: (camera: DesktopCameraInput, password: string | null) => Promise<DesktopCameraTestResult>;
+  chooseFfmpeg: () => Promise<DesktopCamerasStatus>;
+  detectFfmpeg: () => Promise<DesktopCamerasStatus>;
+  setQuota: (gb: number) => Promise<DesktopCamerasStatus>;
+  openFolder: () => Promise<boolean>;
+  onStatus: (cb: (status: DesktopCamerasStatus) => void) => () => void;
+}
+
 export interface DesktopBridge {
   isDesktop: boolean;
   /** Ilova versiyasi (package.json dagi `version`) */
@@ -183,6 +274,8 @@ export interface DesktopBridge {
   onUpdateStatus?: (cb: (status: DesktopUpdateStatus) => void) => () => void;
   /** Chiroq markazi — 1.4.0 dan; eski dasturda yo'q */
   lights?: DesktopLightsBridge;
+  /** Kameralar (sinov rejimi) — 1.4.8 dan; eski dasturda yo'q */
+  cameras?: DesktopCamerasBridge;
 }
 
 declare global {
@@ -199,3 +292,6 @@ export const desktopBridge = (): DesktopBridge | undefined => window.billiardclu
 
 /** Chiroq markazi ko'prigi (brauzerda va eski desktop dasturda `undefined`) */
 export const desktopLights = (): DesktopLightsBridge | undefined => window.billiardclubDesktop?.lights;
+
+/** Kameralar ko'prigi (brauzerda va eski desktop dasturda `undefined`) */
+export const desktopCameras = (): DesktopCamerasBridge | undefined => window.billiardclubDesktop?.cameras;
