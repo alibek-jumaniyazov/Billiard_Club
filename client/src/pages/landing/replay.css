@@ -1,0 +1,293 @@
+/* ==========================================================================
+   Kameralar: o'yin videosi (GameReplay.tsx) — to'q sahna (lp-tone-dark) ichida.
+   Sahnalar React soati bilan bosqichma-bosqich o'zgaradi; uzluksiz harakatlar
+   (REC, skaner chizig'i, radar) faqat .is-playing / .is-live da yuradi —
+   aks holda oxirgi to'liq kadr statik turadi. Faqat transform va opacity.
+   ========================================================================== */
+
+/* ------------------------------------------------------------ Hikoya tartibi */
+.lp-rp-story { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.3fr); align-items: stretch; gap: clamp(20px, 3vw, 36px); }
+.lp-rp-steps { display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+.lp-rp-step { position: relative; display: grid; grid-template-columns: 46px minmax(0, 1fr); grid-template-areas: 'icon num' 'icon body'; align-items: start; column-gap: 16px; width: 100%; padding: 18px 20px 20px; overflow: hidden; border: 1px solid var(--border-subtle); border-radius: 18px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background 0.35s, border-color 0.35s; }
+.lp-rp-step:hover { border-color: var(--border-base); }
+.lp-rp-step.is-active { border-color: var(--gold-line); background: linear-gradient(180deg, rgba(201, 164, 106, 0.1), rgba(201, 164, 106, 0.025)); }
+.lp-rp-step:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+.lp-rp-step__icon { grid-area: icon; display: grid; place-items: center; width: 46px; height: 46px; border: 1px solid var(--border-base); border-radius: 14px; background: rgba(243, 239, 230, 0.03); color: var(--text-tertiary); font-size: 19px; transition: color 0.35s, background 0.35s, border-color 0.35s, box-shadow 0.35s; }
+.lp-rp-step.is-done .lp-rp-step__icon { border-color: var(--gold-line); color: var(--gold); }
+.lp-rp-step.is-active .lp-rp-step__icon { border-color: transparent; background: var(--gold); color: #17130a; box-shadow: 0 10px 26px rgba(201, 164, 106, 0.28); }
+.lp-rp-step__num { grid-area: num; font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; letter-spacing: 0.12em; color: var(--text-disabled); transition: color 0.35s; }
+.lp-rp-step.is-active .lp-rp-step__num { color: var(--gold); }
+.lp-rp-step__body { grid-area: body; display: flex; flex-direction: column; gap: 6px; min-width: 0; margin-top: 4px; }
+.lp-rp-step__body strong { font-family: var(--lp-font-head); font-size: 17.5px; font-weight: 600; line-height: 1.3; letter-spacing: -0.015em; color: var(--text-secondary); transition: color 0.35s; }
+.lp-rp-step__body > span { font-size: 14.5px; line-height: 1.6; color: var(--text-tertiary); transition: color 0.35s; }
+.lp-rp-step:hover .lp-rp-step__body strong,
+.lp-rp-step.is-active .lp-rp-step__body strong { color: var(--text-primary); }
+.lp-rp-step.is-active .lp-rp-step__body > span { color: var(--text-secondary); }
+/* Progress: davomiyligi inline (animationDuration); tugaganda keyingi bosqich */
+.lp-rp-step__bar { position: absolute; left: 20px; right: 20px; bottom: 0; height: 2px; overflow: hidden; border-radius: 2px; }
+.lp-rp-step__bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), var(--emerald-glow)); transform: scaleX(0); transform-origin: 0 50%; animation: lp-rp-progress linear forwards paused; }
+.lp-rp-story.is-advancing .lp-rp-step__bar i { animation-play-state: running; }
+.lp-rp-story.is-still .lp-rp-step__bar { display: none; }
+@keyframes lp-rp-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.lp-rp-caption { display: none; }
+
+/* -------------------------------------------------------------------- Sahna */
+.lp-rp-stage { position: relative; min-height: 548px; overflow: hidden; isolation: isolate; border: 1px solid var(--border-base); border-radius: 26px; background: radial-gradient(ellipse 70% 55% at 50% 0%, rgba(201, 164, 106, 0.12), transparent 70%), radial-gradient(circle, rgba(243, 239, 230, 0.07) 1px, transparent 1.4px) 0 0 / 22px 22px, var(--bg1); box-shadow: var(--lp-shadow-md); }
+.lp-rp-stage::after { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: radial-gradient(ellipse 60% 50% at 50% 100%, rgba(143, 221, 181, 0.08), transparent 70%); }
+.lp-rp-scene { position: absolute; inset: 0; display: grid; place-items: center; padding: 30px; }
+.lp-rp-toggle { position: absolute; right: 14px; bottom: 14px; z-index: 5; display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 1px solid var(--border-base); border-radius: 50%; background: rgba(14, 42, 34, 0.72); color: var(--text-secondary); font-size: 14px; cursor: pointer; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); transition: color 0.2s, border-color 0.2s; }
+.lp-rp-toggle:hover { border-color: var(--border-strong); color: var(--text-primary); }
+.lp-rp-toggle:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+/* Barmoq teginishi */
+.lp-rp-tap { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border: 2px solid rgba(255, 255, 255, 0.9); border-radius: 50%; pointer-events: none; animation: lp-rp-tap 0.8s ease-out forwards; }
+@keyframes lp-rp-tap { from { opacity: 1; transform: scale(0.3); } to { opacity: 0; transform: scale(1.7); } }
+
+/* Stol (SVG, yuqoridan): zarba — biluvchi shar, keyin piramida tarqaladi */
+.lp-rp-table { display: block; width: 100%; height: 100%; }
+.lp-rp-ball { transition: transform 1.25s cubic-bezier(0.15, 0.75, 0.25, 1); }
+.lp-rp-ball.is-cue { transition: transform 0.5s cubic-bezier(0.3, 0.7, 0.4, 1) 0.12s; }
+.lp-rp-cue { transition: transform 0.22s ease-in, opacity 0.4s ease 0.2s; }
+.lp-rp-table.is-broken .lp-rp-cue { opacity: 0; transform: translateX(7px); }
+
+/* ---------------------------------------------- 1. Kamera ko'rinishi + kassa */
+.lp-rp-cam { display: flex; flex-direction: column; align-items: center; width: min(560px, 100%); }
+.lp-rp-cam__view { position: relative; width: 100%; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 16px; background: radial-gradient(ellipse at 50% 40%, #13241d, #050a08 75%); box-shadow: 0 30px 70px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(243, 239, 230, 0.08); }
+.lp-rp-cam__view .lp-rp-table { position: absolute; left: 7%; top: 9%; width: 86%; height: 82%; filter: brightness(0.45) saturate(0.6); transition: filter 0.9s ease; }
+.lp-rp-cam.is-on .lp-rp-cam__view .lp-rp-table { filter: none; }
+.lp-rp-cam__view::before { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: radial-gradient(ellipse 50% 45% at 50% 48%, rgba(255, 226, 160, 0.16), transparent 70%); opacity: 0; transition: opacity 0.9s ease; }
+.lp-rp-cam.is-on .lp-rp-cam__view::before { opacity: 1; }
+.lp-rp-cam__view::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 3px), radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.6)); }
+.lp-rp-osd { position: absolute; z-index: 2; display: inline-flex; align-items: center; gap: 7px; font-family: var(--font-mono); font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0.08em; color: rgba(243, 239, 230, 0.9); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85); }
+.lp-rp-osd.is-tl { top: 14px; left: 16px; }
+.lp-rp-osd.is-tr { top: 14px; right: 16px; }
+.lp-rp-osd.is-sub { top: 34px; left: 16px; color: rgba(243, 239, 230, 0.6); }
+.lp-rp-rec { width: 9px; height: 9px; border-radius: 50%; background: #6d7470; transition: background 0.3s; }
+.lp-rp-cam.is-on .lp-rp-rec { background: #ff4d4f; box-shadow: 0 0 10px rgba(255, 77, 79, 0.85); }
+.lp-rp-story.is-playing .lp-rp-cam.is-on .lp-rp-rec { animation: lp-rp-blink 1.2s ease-in-out infinite; }
+@keyframes lp-rp-blink { 50% { opacity: 0.25; } }
+.lp-rp-cam__panel { position: relative; z-index: 3; display: flex; align-items: center; gap: 12px; width: calc(100% - 56px); margin-top: -28px; padding: 12px 14px 12px 16px; border: 1px solid var(--border-base); border-radius: 16px; background: rgba(18, 52, 42, 0.94); box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.lp-rp-cam__dot { width: 10px; height: 10px; flex: none; border-radius: 50%; background: var(--success); transition: background 0.3s, box-shadow 0.3s; }
+.lp-rp-cam.is-on .lp-rp-cam__dot { background: var(--gold); box-shadow: 0 0 0 4px rgba(201, 164, 106, 0.18); }
+.lp-rp-cam__name { display: flex; flex-direction: column; min-width: 0; }
+.lp-rp-cam__name strong { font-size: 14px; color: var(--text-primary); }
+.lp-rp-cam__name small { font-size: 12px; color: var(--text-tertiary); }
+.lp-rp-cam__panel time { margin-left: auto; font-family: var(--font-mono); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-tertiary); transition: color 0.3s; }
+.lp-rp-cam.is-on .lp-rp-cam__panel time { color: var(--text-primary); }
+.lp-rp-cam__start,
+.lp-rp-cam__rec { position: relative; display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 14px; border-radius: 10px; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.lp-rp-cam__start { background: var(--gold); color: #17130a; }
+.lp-rp-cam__rec { border: 1px solid rgba(255, 77, 79, 0.4); background: rgba(255, 77, 79, 0.12); color: #ff8a8c; }
+
+/* ------------------------------------------------------ 2. Chek chiqadi (QR) */
+.lp-rp-print { display: flex; flex-direction: column; align-items: center; width: 292px; }
+.lp-rp-print__head { position: relative; z-index: 2; width: 100%; height: 30px; border-radius: 14px; background: linear-gradient(180deg, #2a4a3f, #132b23); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.07); }
+.lp-rp-print__head::after { content: ''; position: absolute; left: 16px; right: 16px; bottom: 8px; height: 4px; border-radius: 4px; background: #040806; }
+.lp-rp-print__out { width: 258px; margin-top: -12px; padding: 0 0 28px; overflow: hidden; }
+.lp-rp-receipt { position: relative; padding: 24px 18px 18px; background: #fbf8f2; color: #17140f; font-family: var(--font-mono); font-size: 12px; box-shadow: 0 18px 36px rgba(0, 0, 0, 0.4); transition: transform 2.2s cubic-bezier(0.3, 0.1, 0.25, 1); }
+.lp-rp-receipt.is-pending { transform: translateY(-102%); }
+.lp-rp-receipt::after { content: ''; position: absolute; left: 0; right: 0; bottom: -8px; height: 8px; background: linear-gradient(135deg, #fbf8f2 50%, transparent 50%) 0 0 / 12px 8px repeat-x, linear-gradient(225deg, #fbf8f2 50%, transparent 50%) 0 0 / 12px 8px repeat-x; }
+.lp-rp-receipt__title { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px dashed #c6b9a1; font-family: var(--lp-font-display); font-size: 12px; font-weight: 700; letter-spacing: 0.24em; text-align: center; text-transform: uppercase; }
+.lp-rp-receipt dl { display: flex; flex-direction: column; gap: 7px; margin: 0; }
+.lp-rp-receipt dl > div { display: flex; justify-content: space-between; gap: 12px; }
+.lp-rp-receipt dt { color: #6b6558; }
+.lp-rp-receipt dd { margin: 0; font-weight: 600; white-space: nowrap; }
+.lp-rp-receipt dl > .is-total { margin-top: 4px; padding-top: 9px; border-top: 1px dashed #c6b9a1; font-size: 13px; }
+.lp-rp-receipt dl > .is-total dd { font-weight: 800; }
+.lp-rp-receipt__video { position: relative; display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 10px; border: 1.5px dashed #b9a98c; border-radius: 10px; }
+.lp-rp-receipt__video::after { content: ''; position: absolute; inset: -5px; border: 2px solid var(--gold); border-radius: 13px; opacity: 0; pointer-events: none; }
+.lp-rp-receipt__video.is-glow::after { animation: lp-rp-ring 1.3s ease-out 2; }
+@keyframes lp-rp-ring { from { opacity: 1; transform: scale(0.96); } to { opacity: 0; transform: scale(1.08); } }
+.lp-rp-qr { display: block; }
+.lp-rp-receipt__video .lp-rp-qr { flex: none; width: 76px; height: 76px; }
+.lp-rp-receipt__video div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.lp-rp-receipt__video small { font-family: var(--lp-font-display); font-size: 9px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: #6b6558; }
+.lp-rp-receipt__video strong { font-size: 17px; letter-spacing: 0.06em; white-space: nowrap; }
+.lp-rp-receipt__video span { font-family: var(--lp-font-text); font-size: 10.5px; line-height: 1.35; color: #4d473d; }
+
+/* ------------------------------------------------------------------ Telefon */
+.lp-rp-phone { position: relative; flex: none; width: 264px; height: 476px; padding: 10px; border-radius: 42px; background: linear-gradient(155deg, #2a4038, #0b1612 60%); box-shadow: 0 34px 80px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.09); }
+.lp-rp-phone::before { content: ''; position: absolute; top: 20px; left: 50%; z-index: 6; width: 76px; height: 22px; margin-left: -38px; border-radius: 12px; background: #040806; }
+.lp-rp-phone__screen { position: relative; height: 100%; overflow: hidden; border-radius: 32px; background: #0b1511; }
+
+/* ------------------------------------------------- 3. Telefon QR ni o'qiydi */
+.lp-rp-scan { background: #0e1310; }
+.lp-rp-scan__feed { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(ellipse 80% 60% at 50% 46%, #3b3a33, #111411 78%); }
+.lp-rp-scan__paper { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 18px 14px; border-radius: 6px; background: #f1ece0; box-shadow: 0 26px 50px rgba(0, 0, 0, 0.55); transform: translateY(-14px) rotate(-5deg); }
+.lp-rp-scan__paper .lp-rp-qr { width: 124px; height: 124px; }
+.lp-rp-scan__paper strong { font-family: var(--font-mono); font-size: 16px; letter-spacing: 0.08em; color: #17140f; }
+.lp-rp-scan__frame { position: absolute; left: 50%; top: calc(50% - 28px); width: 170px; height: 170px; margin: -85px 0 0 -85px; opacity: 0.75; transform: scale(1.22); transition: transform 0.5s var(--lp-ease), opacity 0.3s; }
+.lp-rp-scan__frame.is-locked { opacity: 1; transform: scale(1); }
+.lp-rp-scan__frame i { position: absolute; width: 28px; height: 28px; border: 3px solid #f6d47c; }
+.lp-rp-scan__frame i:nth-child(1) { top: 0; left: 0; border-right: 0; border-bottom: 0; border-top-left-radius: 10px; }
+.lp-rp-scan__frame i:nth-child(2) { top: 0; right: 0; border-bottom: 0; border-left: 0; border-top-right-radius: 10px; }
+.lp-rp-scan__frame i:nth-child(3) { bottom: 0; left: 0; border-top: 0; border-right: 0; border-bottom-left-radius: 10px; }
+.lp-rp-scan__frame i:nth-child(4) { right: 0; bottom: 0; border-top: 0; border-left: 0; border-bottom-right-radius: 10px; }
+.lp-rp-scan__line { position: absolute; left: calc(50% - 72px); top: calc(50% - 100px); width: 144px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, #f6d47c, transparent); box-shadow: 0 0 14px rgba(246, 212, 124, 0.9); }
+.lp-rp-story.is-playing .lp-rp-scan__line { animation: lp-rp-scanline 0.9s ease-in-out infinite alternate; }
+@keyframes lp-rp-scanline { to { transform: translateY(144px); } }
+.lp-rp-scan__banner { position: absolute; top: 54px; left: 12px; right: 12px; z-index: 4; display: flex; align-items: center; gap: 10px; padding: 10px 12px; overflow: hidden; border-radius: 18px; background: rgba(251, 248, 242, 0.95); color: #17140f; box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4); transition: background 0.2s; }
+.lp-rp-scan__banner.is-tapped { background: #ece4d4; }
+.lp-rp-scan__banner .lp-rp-tap { border-color: rgba(23, 20, 15, 0.45); }
+.lp-rp-scan__app { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 10px; background: linear-gradient(135deg, #3aa0e8, #1f7fc8); color: #fff; font-size: 15px; }
+.lp-rp-scan__text { display: flex; flex-direction: column; min-width: 0; }
+.lp-rp-scan__text strong { font-size: 13px; font-weight: 700; }
+.lp-rp-scan__text small { overflow: hidden; font-size: 11px; color: #6b6558; white-space: nowrap; text-overflow: ellipsis; }
+.lp-rp-scan__shutter { position: absolute; left: 50%; bottom: 26px; width: 58px; height: 58px; margin-left: -29px; border: 4px solid rgba(255, 255, 255, 0.88); border-radius: 50%; }
+.lp-rp-scan__shutter::after { content: ''; position: absolute; inset: 4px; border-radius: 50%; background: rgba(255, 255, 255, 0.88); }
+
+/* -------------------------------------------------- 4. Bot javobi (chat) */
+.lp-rp-chat { display: flex; flex-direction: column; background: radial-gradient(circle at 15% 20%, rgba(201, 164, 106, 0.07), transparent 40%), radial-gradient(circle at 85% 75%, rgba(143, 221, 181, 0.06), transparent 45%), #0c1914; }
+.lp-rp-chat__head { position: relative; z-index: 2; display: flex; align-items: center; gap: 10px; padding: 50px 14px 11px; border-bottom: 1px solid rgba(243, 239, 230, 0.07); background: rgba(19, 44, 35, 0.96); }
+.lp-rp-chat__avatar { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 50%; background: linear-gradient(135deg, #e0c48f, #a8834a); color: #17130a; font-size: 17px; }
+.lp-rp-chat__head strong { display: block; font-size: 13.5px; line-height: 1.25; color: var(--text-primary); }
+.lp-rp-chat__head small { font-size: 11px; color: var(--text-tertiary); }
+.lp-rp-chat__feed { display: flex; flex: 1; flex-direction: column; justify-content: flex-end; gap: 7px; min-height: 0; padding: 12px 10px 16px; overflow: hidden; }
+.lp-rp-msg { position: relative; flex: none; max-width: 88%; padding: 8px 11px; border-radius: 14px; font-size: 11.5px; line-height: 1.5; color: var(--text-primary); }
+.lp-rp-msg.is-out { align-self: flex-end; display: flex; align-items: baseline; gap: 8px; border-bottom-right-radius: 4px; background: #2d6a53; }
+.lp-rp-msg.is-in { align-self: flex-start; border-bottom-left-radius: 4px; background: #1a372c; }
+.lp-rp-msg time { font-size: 9.5px; color: rgba(243, 239, 230, 0.55); }
+.lp-rp-msg code { font-family: var(--font-mono); font-size: 11.5px; letter-spacing: 0.04em; }
+.lp-rp-msg p { display: flex; align-items: center; gap: 6px; margin: 0; }
+.lp-rp-msg p + p { margin-top: 2px; }
+.lp-rp-msg p .anticon { font-size: 10.5px; color: var(--gold); }
+.lp-rp-msg p.lp-rp-msg__ask { margin-top: 6px; color: var(--text-secondary); }
+.lp-rp-msg b { font-weight: 700; }
+.lp-rp-msg.is-typing { display: flex; gap: 4px; padding: 11px 13px; }
+.lp-rp-msg.is-typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--text-tertiary); animation: lp-rp-typing 1s ease-in-out infinite; }
+.lp-rp-msg.is-typing i:nth-child(2) { animation-delay: 0.15s; }
+.lp-rp-msg.is-typing i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes lp-rp-typing { 0%, 60%, 100% { opacity: 0.5; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
+.lp-rp-keys { align-self: flex-start; display: flex; flex: none; flex-direction: column; gap: 4px; width: 88%; }
+.lp-rp-keys span { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 8px; border-radius: 10px; background: rgba(243, 239, 230, 0.1); font-size: 11px; font-weight: 600; color: var(--text-primary); white-space: nowrap; transition: background 0.2s, transform 0.2s; }
+.lp-rp-keys span .anticon { font-size: 9px; color: var(--gold); }
+.lp-rp-keys span.is-pressed { background: rgba(201, 164, 106, 0.32); transform: scale(0.97); }
+.lp-rp-msg.is-video { padding: 5px 5px 7px; }
+.lp-rp-msg.is-video p { margin: 6px 4px 0; font-size: 10.5px; color: var(--text-secondary); }
+.lp-rp-video { position: relative; width: 172px; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 10px; background: #050a08; }
+.lp-rp-video .lp-rp-table { position: absolute; top: 4%; left: 3%; width: 94%; height: 92%; }
+.lp-rp-video__dur { position: absolute; top: 6px; left: 6px; padding: 1px 6px; border-radius: 6px; background: rgba(0, 0, 0, 0.6); font-family: var(--font-mono); font-size: 9.5px; color: #fff; }
+.lp-rp-video__play.anticon { position: absolute; left: 50%; top: 50%; font-size: 34px; color: rgba(255, 255, 255, 0.92); filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.5)); transform: translate(-50%, -50%); transition: opacity 0.3s, transform 0.3s; }
+.lp-rp-video.is-playing .lp-rp-video__play { opacity: 0; transform: translate(-50%, -50%) scale(1.3); }
+.lp-rp-video__bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, 0.22); }
+.lp-rp-video__bar i { display: block; height: 100%; background: var(--gold); transform: scaleX(0); transform-origin: 0 50%; transition: transform 3s linear; }
+.lp-rp-video.is-playing .lp-rp-video__bar i { transform: scaleX(0.4); }
+.lp-rp-video__share { position: absolute; right: -36px; bottom: 6px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: rgba(243, 239, 230, 0.12); color: var(--text-primary); font-size: 12px; transition: background 0.2s, color 0.2s, transform 0.2s; }
+.lp-rp-video__share.is-pressed { background: var(--gold); color: #17130a; transform: scale(0.92); }
+.lp-rp-toast { position: absolute; top: 104px; left: 50%; z-index: 5; display: inline-flex; align-items: center; gap: 8px; padding: 9px 15px; border-radius: 999px; background: rgba(251, 248, 242, 0.96); color: #17140f; font-size: 12px; font-weight: 700; white-space: nowrap; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.4); }
+.lp-rp-toast .anticon { color: #2e8a5e; }
+
+/* ------------------------------------------------------------ Mini-kartalar */
+.lp-rp-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: clamp(18px, 2.4vw, 26px); }
+.lp-rp-card { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--border-base); border-radius: 22px; background: linear-gradient(180deg, rgba(243, 239, 230, 0.035), transparent 60%), var(--bg1); transition: border-color 0.25s, box-shadow 0.25s; }
+.lp-rp-card:hover { border-color: var(--gold-line); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.3); }
+.lp-rp-card__visual { position: relative; display: grid; place-items: center; height: 196px; padding: 20px 22px; border-bottom: 1px solid var(--border-subtle); background: radial-gradient(ellipse 80% 70% at 50% 0%, rgba(201, 164, 106, 0.08), transparent 70%); }
+.lp-rp-card h3 { display: flex; align-items: center; gap: 10px; margin: 20px 22px 8px; font-family: var(--lp-font-head); font-size: 17px; font-weight: 600; line-height: 1.35; letter-spacing: -0.012em; color: var(--text-primary); }
+.lp-rp-card__icon { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 10px; background: var(--gold-subtle); color: var(--gold); font-size: 15px; }
+.lp-rp-card p { margin: 0 22px 24px; font-size: 14.5px; line-height: 1.6; color: var(--text-secondary); }
+
+/* Kameralarni topish: radar → videoregistrator → kanallar stollarga */
+.lp-rp-find { display: grid; grid-template-columns: 108px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; align-items: center; gap: 12px 18px; width: 100%; height: 100%; }
+.lp-rp-find__radar { position: relative; width: 108px; height: 108px; overflow: hidden; border: 1px solid var(--gold-line); border-radius: 50%; background: repeating-radial-gradient(circle, transparent 0 17px, rgba(201, 164, 106, 0.18) 17px 18px), rgba(201, 164, 106, 0.05); }
+.lp-rp-find__sweep { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(from 0deg, rgba(201, 164, 106, 0.45), rgba(201, 164, 106, 0) 30%); transform: rotate(120deg); }
+.lp-rp-cards.is-live .lp-rp-find__sweep { animation: lp-rp-spin 2.6s linear infinite; }
+@keyframes lp-rp-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.lp-rp-find__radar i { position: absolute; left: var(--x); top: var(--y); width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--emerald-glow); box-shadow: 0 0 10px var(--emerald-glow); }
+.lp-rp-cards.is-live .lp-rp-find__radar i { animation: lp-rp-blip 8s ease-out var(--d) infinite both; }
+@keyframes lp-rp-blip { 0% { opacity: 0; transform: scale(0.3); } 5% { opacity: 1; transform: scale(1.5); } 9%, 86% { opacity: 1; transform: scale(1); } 94%, 100% { opacity: 0; transform: scale(0.6); } }
+.lp-rp-find__core { position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: 30px; height: 30px; margin: -15px 0 0 -15px; border: 1px solid var(--gold-line); border-radius: 50%; background: var(--bg1); color: var(--gold); font-size: 13px; }
+.lp-rp-find__grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.lp-rp-find__grid span { display: grid; place-items: center; aspect-ratio: 4 / 3; border: 1px solid rgba(143, 221, 181, 0.35); border-radius: 7px; background: linear-gradient(135deg, #1f6e4a, #124631); color: var(--emerald-glow); font-size: 11px; }
+.lp-rp-cards.is-live .lp-rp-find__grid span { animation: lp-rp-link 8s ease-out calc(var(--i) * 0.16s) infinite both; }
+@keyframes lp-rp-link { 0%, 44% { opacity: 0.22; transform: scale(0.9); } 50%, 93% { opacity: 1; transform: scale(1); } 100% { opacity: 0.22; transform: scale(0.9); } }
+.lp-rp-find__status { position: relative; grid-column: 1 / -1; height: 22px; font-size: 12.5px; color: var(--text-secondary); }
+.lp-rp-find__status span { position: absolute; inset: 0; display: flex; align-items: center; gap: 7px; overflow: hidden; white-space: nowrap; opacity: 0; }
+.lp-rp-find__status .anticon { color: var(--emerald-glow); }
+.lp-rp-find__status .is-s1 .anticon { color: var(--gold); }
+.lp-rp-find__status .is-s3 { opacity: 1; }
+.lp-rp-cards.is-live .lp-rp-find__status .is-s1 { animation: lp-rp-s1 8s infinite; }
+.lp-rp-cards.is-live .lp-rp-find__status .is-s2 { animation: lp-rp-s2 8s infinite; }
+.lp-rp-cards.is-live .lp-rp-find__status .is-s3 { animation: lp-rp-s3 8s infinite; }
+@keyframes lp-rp-s1 { 0%, 36% { opacity: 1; } 40%, 100% { opacity: 0; } }
+@keyframes lp-rp-s2 { 0%, 38% { opacity: 0; } 42%, 58% { opacity: 1; } 62%, 100% { opacity: 0; } }
+@keyframes lp-rp-s3 { 0%, 60% { opacity: 0; } 64%, 96% { opacity: 1; } 100% { opacity: 0; } }
+
+/* Tarixdan qayta ko'rish: «Videoni ko'rish» → pleyer, qismlar, avtomatik keyingisi */
+.lp-rp-hist { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.lp-rp-hist__label { font-family: var(--lp-font-display); font-size: 9.5px; font-weight: 600; letter-spacing: 0.16em; text-transform: uppercase; color: var(--text-tertiary); }
+.lp-rp-hist__row { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; border: 1px solid var(--border-base); border-radius: 12px; background: rgba(243, 239, 230, 0.03); }
+.lp-rp-hist__meta { display: flex; flex-direction: column; min-width: 0; }
+.lp-rp-hist__meta strong { font-size: 12.5px; color: var(--text-primary); }
+.lp-rp-hist__meta small { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-tertiary); }
+.lp-rp-hist__row em { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding: 5px 10px; border-radius: 999px; background: var(--gold); color: #17130a; font-size: 11px; font-style: normal; font-weight: 700; white-space: nowrap; }
+.lp-rp-cards.is-live .lp-rp-hist__row em { animation: lp-rp-press 8s ease-in-out infinite; }
+@keyframes lp-rp-press { 0%, 5%, 12%, 100% { transform: scale(1); } 8% { transform: scale(0.9); } }
+.lp-rp-hist__player { display: grid; grid-template-columns: 100px minmax(0, 1fr); align-items: center; gap: 8px 12px; padding: 8px; border: 1px solid var(--border-subtle); border-radius: 12px; background: #08130f; }
+.lp-rp-hist__screen { position: relative; grid-row: span 2; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 7px; background: #050a08; }
+.lp-rp-hist__screen .lp-rp-table { position: absolute; top: 5%; left: 4%; width: 92%; height: 90%; }
+.lp-rp-hist__controls { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); }
+.lp-rp-hist__track { position: relative; flex: 1; height: 4px; overflow: hidden; border-radius: 4px; background: rgba(243, 239, 230, 0.14); }
+.lp-rp-hist__track i { position: absolute; inset: 0; background: var(--gold); transform: scaleX(0.62); transform-origin: 0 50%; }
+.lp-rp-cards.is-live .lp-rp-hist__track i { animation: lp-rp-play 8s linear infinite; }
+@keyframes lp-rp-play { 0%, 12% { transform: scaleX(0); } 54% { transform: scaleX(1); } 54.5% { transform: scaleX(0); } 96%, 100% { transform: scaleX(0.62); } }
+.lp-rp-hist__parts { display: flex; gap: 6px; }
+.lp-rp-hist__parts span { position: relative; z-index: 0; padding: 3px 9px; border: 1px solid var(--border-base); border-radius: 999px; font-size: 10.5px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; }
+.lp-rp-hist__parts span::before { content: ''; position: absolute; inset: -1px; z-index: -1; border: 1px solid var(--gold); border-radius: inherit; background: var(--gold-subtle); opacity: 0; }
+.lp-rp-hist__parts .is-p2::before { opacity: 1; }
+.lp-rp-cards.is-live .lp-rp-hist__parts .is-p1::before { animation: lp-rp-p1 8s linear infinite; }
+.lp-rp-cards.is-live .lp-rp-hist__parts .is-p2::before { animation: lp-rp-p2 8s linear infinite; }
+@keyframes lp-rp-p1 { 0%, 54% { opacity: 1; } 55%, 100% { opacity: 0; } }
+@keyframes lp-rp-p2 { 0%, 54% { opacity: 0; } 55%, 100% { opacity: 1; } }
+
+/* Video klubda qoladi: kompyuter → (qulf, kod) → mijoz telefoni */
+.lp-rp-vault { display: grid; grid-template-columns: minmax(0, 1fr) 72px minmax(0, 1fr); align-items: start; gap: 8px; width: 100%; }
+.lp-rp-vault__node { display: flex; flex-direction: column; align-items: center; gap: 7px; min-width: 0; text-align: center; }
+.lp-rp-vault__icon { display: grid; place-items: center; width: 56px; height: 56px; border: 1px solid var(--border-base); border-radius: 16px; background: rgba(243, 239, 230, 0.04); color: var(--text-primary); font-size: 23px; }
+.lp-rp-vault__node strong { font-size: 12.5px; font-weight: 600; line-height: 1.3; color: var(--text-primary); }
+.lp-rp-vault__node small { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; background: var(--gold-subtle); color: var(--gold); font-family: var(--font-mono); font-size: 10.5px; white-space: nowrap; }
+.lp-rp-vault__link { position: relative; height: 56px; }
+.lp-rp-vault__link::before { content: ''; position: absolute; left: 4px; right: 4px; top: 50%; border-top: 1.5px dashed var(--border-strong); }
+.lp-rp-vault__packet { position: absolute; left: 0; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 3px; background: var(--emerald-glow); box-shadow: 0 0 12px var(--emerald-glow); opacity: 0; }
+.lp-rp-cards.is-live .lp-rp-vault__packet { animation: lp-rp-packet 4s ease-in-out infinite; }
+@keyframes lp-rp-packet { 0%, 30% { opacity: 0; transform: translateX(0); } 38% { opacity: 1; } 80% { opacity: 1; transform: translateX(62px); } 88%, 100% { opacity: 0; transform: translateX(62px); } }
+.lp-rp-vault__lock { position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: 30px; height: 30px; margin: -15px 0 0 -15px; border: 1px solid var(--gold-line); border-radius: 50%; background: var(--bg1); color: var(--gold); font-size: 13px; }
+.lp-rp-cards.is-live .lp-rp-vault__lock { animation: lp-rp-pulse 4s ease-in-out infinite; }
+@keyframes lp-rp-pulse { 0%, 34%, 100% { transform: scale(1); } 22% { transform: scale(1.18); } }
+
+/* ------------------------------------------------------------ Izoh va havola */
+.lp-rp-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 32px; margin-top: 22px; padding: 18px 24px; border: 1px dashed var(--border-base); border-radius: 18px; }
+.lp-rp-foot p { display: flex; align-items: flex-start; gap: 10px; max-width: 780px; margin: 0; font-size: 14px; line-height: 1.6; color: var(--text-tertiary); }
+.lp-rp-foot p .anticon { margin-top: 4px; color: var(--gold); }
+
+/* ------------------------------------------------------------- Moslashuv */
+@media (max-width: 1023px) {
+  .lp-rp-story { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .lp-rp-stage { order: -1; }
+  .lp-rp-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .lp-rp-step { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px 14px; border-radius: 14px; text-align: center; }
+  .lp-rp-step__icon { width: 40px; height: 40px; border-radius: 12px; font-size: 17px; }
+  /* Matn ekran o'quvchi uchun qoladi; ko'rinishda — sahna ostidagi izohda */
+  .lp-rp-step__body { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+  .lp-rp-step__bar { left: 12px; right: 12px; }
+  .lp-rp-caption { display: block; min-height: 128px; padding: 6px 4px 0; }
+  .lp-rp-caption strong { display: block; font-family: var(--lp-font-head); font-size: 19px; font-weight: 600; line-height: 1.3; letter-spacing: -0.015em; color: var(--text-primary); }
+  .lp-rp-caption p { margin: 8px 0 0; font-size: 15px; line-height: 1.6; color: var(--text-secondary); }
+}
+@media (max-width: 899px) { .lp-rp-cards { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) {
+  /* Telefon (476px) atrofida joy qoladi — pauza tugmasi telefon burchagiga tegmaydi */
+  .lp-rp-stage { min-height: 548px; border-radius: 22px; }
+  .lp-rp-toggle { right: 10px; bottom: 10px; width: 32px; height: 32px; font-size: 12px; }
+  .lp-rp-scene { padding: 18px 12px; }
+  .lp-rp-cam__panel { width: calc(100% - 12px); gap: 9px; padding: 10px 10px 10px 12px; }
+  .lp-rp-cam__panel time { font-size: 14px; }
+  .lp-rp-cam__start, .lp-rp-cam__rec { min-height: 32px; padding: 0 10px; font-size: 12px; }
+  .lp-rp-osd { font-size: 10px; }
+  .lp-rp-foot { padding: 16px 18px; }
+}
+@media (max-width: 360px) { .lp-rp-phone { width: 248px; height: 462px; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-rp-ball, .lp-rp-cue, .lp-rp-receipt, .lp-rp-scan__frame, .lp-rp-video__bar i, .lp-rp-video__play.anticon,
+  .lp-rp-cam__view .lp-rp-table, .lp-rp-cam__view::before { transition: none; }
+  .lp-rp-msg.is-typing i { animation: none; }
+}

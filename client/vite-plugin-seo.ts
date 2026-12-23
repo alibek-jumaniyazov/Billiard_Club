@@ -76,7 +76,10 @@ const DATA_START = '<!--seo:data-->';
 const DATA_END = '<!--/seo:data-->';
 
 const FEATURES = 8;
-const FAQ = 11;
+/** Landing.tsx dagi FAQ_COUNT bilan bir xil */
+const FAQ = 14;
+/** Yangi imkoniyatlar (kameralar, egaga bot) — featureList oxirida */
+const EXTRA_FEATURES = ['featureReplay', 'featureOwnerBot'] as const;
 
 /** {{days}} — standart sinov muddati; boshqa o'rin egallovchilar olib tashlanadi */
 const fill = (value: string | undefined): string =>
@@ -175,7 +178,10 @@ const software = (lang: SeoLang, url: string, description: string) => ({
   image: absoluteUrl(OG_IMAGE[lang]),
   screenshot: absoluteUrl(OG_IMAGE[lang]),
   downloadUrl: absoluteUrl(DOWNLOAD_PATH),
-  featureList: range(FEATURES).map((i) => fill(LANDING[lang][`feature${i}Title`])).filter(Boolean),
+  featureList: [
+    ...range(FEATURES).map((i) => fill(LANDING[lang][`feature${i}Title`])),
+    ...EXTRA_FEATURES.map((key) => fill(LANDING[lang][key])),
+  ].filter(Boolean),
   offers: tierOffers(lang).map((offer) => ({
     '@type': 'Offer',
     name: `${offer.tier} · ${offer.duration}`,
@@ -227,6 +233,12 @@ const landingBody = (lang: SeoLang) => {
   const steps = range(3)
     .map((i) => ({ title: fill(t[`step${i}Title`]), desc: fill(t[`step${i}Desc`]) }))
     .filter((x) => x.title);
+  const replaySteps = range(4)
+    .map((i) => ({ title: fill(t[`replayStep${i}Title`]), desc: fill(t[`replayStep${i}Desc`]) }))
+    .filter((x) => x.title);
+  const replayCards = range(3)
+    .map((i) => ({ title: fill(t[`replayCard${i}Title`]), desc: fill(t[`replayCard${i}Desc`]) }))
+    .filter((x) => x.title);
   const faq = range(FAQ)
     .map((i) => ({ q: fill(t[`faq${i}Q`]), a: fill(t[`faq${i}A`]) }))
     .filter((x) => x.q && x.a);
@@ -266,6 +278,11 @@ const landingBody = (lang: SeoLang) => {
 <p><a href="/register">${f('heroCta')}</a></p>
 <section id="features"><h2>${f('featuresTitle')}</h2><p>${f('featuresSubtitle')}</p>
 ${features.map((x) => `<h3>${esc(x.title)}</h3><p>${esc(x.desc)}</p>`).join('\n')}</section>
+<section id="cameras"><h2>${f('replayTitle')}</h2><p>${f('replaySubtitle')}</p>
+<ol>${replaySteps.map((x) => `<li><strong>${esc(x.title)}</strong> — ${esc(x.desc)}</li>`).join('')}</ol>
+${replayCards.map((x) => `<h3>${esc(x.title)}</h3><p>${esc(x.desc)}</p>`).join('\n')}
+<p>${f('replayNote')}</p></section>
+<section id="owner-bot"><h2>${f('ownerBotTitle')}</h2><p>${f('ownerBotDesc')}</p>${list(pick(lang, ['ownerBotB1', 'ownerBotB2', 'ownerBotB3', 'ownerBotB4']))}</section>
 <section id="lights"><h2>${f('lightsTitle')}</h2><p>${f('lightsDesc')}</p>${list(pick(lang, ['lightsB1', 'lightsB2', 'lightsB3', 'lightsB4']))}</section>
 <section id="offline"><h2>${f('offlineTitle')}</h2><p>${f('offlineDesc')}</p>${list(pick(lang, ['offlineB1', 'offlineB2', 'offlineB3']))}</section>
 <section id="devices"><h2>${f('devicesTitle')}</h2><p>${f('devicesDesc')}</p>${list(pick(lang, ['devicesB1', 'devicesB2', 'devicesB3']))}<p><a href="${DOWNLOAD_PATH}">${f('devicesCta')}</a></p></section>

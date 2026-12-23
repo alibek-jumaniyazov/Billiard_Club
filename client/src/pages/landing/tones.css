@@ -55,6 +55,7 @@
 
 /* ------------------------------------------------------------ To'q sahna */
 .lp-tone-dark,
+.lp-root .lp-ownerbot-demo,
 .lp-root .lp-light-demo,
 .lp-root .lp-offline-demo,
 .lp-root .lp-devices-demo__screen,
@@ -634,6 +635,15 @@
     radial-gradient(1000px 700px at 50% 108%, rgba(15, 77, 58, 0.09), transparent 70%);
 }
 .lp-hero2__copy { position: relative; z-index: 1; will-change: transform, opacity; }
+/* Yangi imkoniyat e'loni (kameralar) — sarlavha ustida ixcham "pill" */
+.lp-hero-new { display: flex; align-items: center; gap: 10px; width: fit-content; max-width: 100%; margin: 0 auto 22px; padding: 5px 14px 5px 5px; border: 1px solid var(--border-base); border-radius: 999px; background: var(--bg1); color: var(--text-secondary); font-size: 14px; font-weight: 500; line-height: 1.35; text-align: left; box-shadow: var(--lp-shadow-sm); transition: border-color 0.25s ease, color 0.25s ease; }
+.lp-hero-new:hover { border-color: var(--gold-line); color: var(--text-primary); }
+.lp-hero-new:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+.lp-hero-new__tag { flex: none; padding: 3px 10px; border-radius: 999px; background: var(--lp-cta-bg); color: var(--lp-cta-ink); font-family: var(--lp-font-display); font-size: 10.5px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; }
+.lp-hero-new__text { min-width: 0; }
+.lp-hero-new .anticon { flex: none; font-size: 12px; transition: transform 0.35s var(--lp-ease); }
+.lp-hero-new:hover .anticon { transform: translateX(3px); }
+@media (max-width: 420px) { .lp-hero-new { gap: 8px; margin-bottom: 18px; font-size: 13px; } }
 /* Shior — ikki ohangli, vazmin: birinchi satr to'q, ikkinchisi xira (Apple uslubi) */
 .lp-hero2__title {
   max-width: 1040px;
@@ -815,6 +825,7 @@
 .lp-root .lp-highlight h2 { font-size: clamp(26px, 3vw, 40px); font-weight: 650; line-height: 1.12; letter-spacing: -0.035em; }
 .lp-root .lp-highlight__text > p { font-size: 18px; }
 .lp-root .lp-check-list li { font-size: 16px; }
+.lp-root .lp-ownerbot-demo,
 .lp-root .lp-light-demo,
 .lp-root .lp-offline-demo { border-color: transparent; box-shadow: var(--lp-shadow-md); }
 

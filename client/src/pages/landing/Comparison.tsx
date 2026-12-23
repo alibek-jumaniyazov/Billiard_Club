@@ -21,6 +21,8 @@ const ROWS: { key: string; paper: Mark; excel: Mark; us: Mark }[] = [
   { key: 'cmp6', paper: 'no', excel: 'no', us: 'yes' },
   { key: 'cmp7', paper: 'no', excel: 'partial', us: 'yes' },
   { key: 'cmp8', paper: 'yes', excel: 'yes', us: 'yes' },
+  { key: 'cmp10', paper: 'no', excel: 'no', us: 'yes' },
+  { key: 'cmp9', paper: 'no', excel: 'no', us: 'yes' },
 ];
 
 const MarkIcon = ({ mark, label }: { mark: Mark; label: string }) =>

@@ -19,7 +19,7 @@
 |---|---|
 | Har sahifa uchun alohida HTML: `/` (o'zbekcha), `/ru/` (ruscha), `/download` | `client/vite-plugin-seo.ts` (build paytida) |
 | Har sahifada: sarlavha, tavsif, kalit so'zlar, canonical, hreflang (uz/ru/x-default), Open Graph, Twitter | o'sha plagin |
-| JSON-LD: Organization, WebSite, SoftwareApplication (12 taklif: Standart/Pro/VIP × 1/3/6/12 oy, imkoniyatlar), FAQPage (11 savol) | o'sha plagin, matnlar landing tarjimalaridan |
+| JSON-LD: Organization, WebSite, SoftwareApplication (12 taklif: Standart/Pro/VIP × 1/3/6/12 oy, imkoniyatlar), FAQPage (14 savol) | o'sha plagin, matnlar landing tarjimalaridan |
 | JavaScript ishlatmaydigan botlar uchun to'liq matn (`#seo-static`). Foydalanuvchiga ko'rinmaydi | `client/index.html` (`html.js`) |
 | Ruscha landing alohida manzilda, til tugmasi manzilni ham almashtiradi | `App.tsx` (`/ru`), `Landing.tsx` |
 | Sahifa almashganda canonical va `og:*` yangilanadi | `hooks/useDocumentHead.ts` |

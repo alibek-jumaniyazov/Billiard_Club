@@ -170,6 +170,12 @@ const Hero = ({ onStart }: { onStart: () => void }) => {
 
         <motion.div ref={copyRef} className="lp-container lp-hero2__copy" style={copyStyle}>
           <motion.div initial="hidden" animate="visible" variants={stagger}>
+            {/* Yangi imkoniyat e'loni — kameralar (o'yin videosi) bo'limiga olib boradi */}
+            <motion.a variants={fadeUp} className="lp-hero-new" href="#cameras">
+              <span className="lp-hero-new__tag">{t('landing.newTag')}</span>
+              <span className="lp-hero-new__text">{t('landing.heroNew')}</span>
+              <ArrowRightOutlined aria-hidden />
+            </motion.a>
             {/* H1 — qidiruv so'zi bilan ("billiard klublari uchun boshqaruv tizimi"); shior — H2 */}
             <motion.h1 variants={fadeUp} className="lp-eyebrow">
               {t('landing.heroBadge')}

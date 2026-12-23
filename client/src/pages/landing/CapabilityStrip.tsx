@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import {
   AndroidFilled,
+  BarChartOutlined,
   BulbOutlined,
   CloudOutlined,
   CloudSyncOutlined,
@@ -11,6 +12,7 @@ import {
   SyncOutlined,
   ThunderboltOutlined,
   TranslationOutlined,
+  VideoCameraOutlined,
   WindowsFilled,
 } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
@@ -26,6 +28,8 @@ const ITEMS: { key: string; icon: ReactNode; label?: string }[] = [
   { key: 'windows', icon: <WindowsFilled />, label: 'Windows' },
   { key: 'android', icon: <AndroidFilled />, label: 'Android' },
   { key: 'platformWeb', icon: <GlobalOutlined /> },
+  { key: 'capCameras', icon: <VideoCameraOutlined /> },
+  { key: 'capOwnerBot', icon: <BarChartOutlined /> },
   { key: 'capShelly', icon: <BulbOutlined /> },
   { key: 'capOffline', icon: <CloudSyncOutlined /> },
   { key: 'capExcel', icon: <FileExcelOutlined /> },

@@ -30,6 +30,7 @@ import Comparison from './landing/Comparison';
 import LeadForm from './landing/LeadForm';
 import { FinalCta, StickyCta } from './landing/FinalCta';
 import FeatureBento from './landing/FeatureBento';
+import GameReplay from './landing/GameReplay';
 import CapabilityStrip from './landing/CapabilityStrip';
 import HowItWorks from './landing/HowItWorks';
 import PricingTiers from './landing/PricingTiers';
@@ -44,7 +45,9 @@ import './landing/tones.css';
  */
 const NAV_LINKS: HeaderLink[] = [
   { id: 'demo', key: 'navDemo' },
-  { id: 'features', key: 'navFeatures' },
+  // «Imkoniyatlar» — bento ham, undan keyingi batafsil qatorlar (#highlights) ham
+  { id: 'features', key: 'navFeatures', spyIds: ['highlights'] },
+  { id: 'cameras', key: 'navCameras', secondary: true },
   { id: 'calculator', key: 'navCalculator', secondary: true },
   { id: 'pricing', key: 'navPricing' },
   { id: 'faq', key: 'navFaq' },
@@ -60,7 +63,7 @@ const FOOTER_PRODUCT = NAV_LINKS.filter((link) => !HELP_IDS.includes(link.id));
 const FOOTER_HELP = NAV_LINKS.filter((link) => HELP_IDS.includes(link.id));
 
 /** MUHIM: index.html dagi FAQPage JSON-LD bilan sinxron (uz matnlar) */
-const FAQ_COUNT = 11;
+const FAQ_COUNT = 14;
 
 const TESTIMONIALS = ['t1', 't2', 't3', 't4'] as const;
 
@@ -232,14 +235,16 @@ const Landing = () => {
             {/* -------------------------------------------- Muammo -> yechim */}
             <PainPoints />
 
-            {/* ------------- To'q sahna: avval jonli demo (tizim ichidan), keyin imkoniyatlar */}
+            {/* ------------- To'q sahna: avval jonli demo (tizim ichidan), keyin imkoniyatlar
+                 va yangi — o'yin videosi (kameralar) */}
             <DarkStage>
               <ProductShowcase />
               <LiveScenes />
               <FeatureBento />
+              <GameReplay />
             </DarkStage>
 
-            {/* --------------------------- Chiroq, oflayn rejim, qurilmalar */}
+            {/* ------------- Egaga Telegram bot, chiroq, oflayn rejim, qurilmalar */}
             <Highlights />
 
             {/* -------------------------------------------------- Kalkulyator */}

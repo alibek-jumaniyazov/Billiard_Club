@@ -1,24 +1,30 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from 'antd';
 import {
   ApiOutlined,
   ArrowRightOutlined,
+  BarChartOutlined,
   BulbFilled,
   CheckCircleFilled,
+  CloseCircleFilled,
   CloudSyncOutlined,
   DesktopOutlined,
   DisconnectOutlined,
+  FileDoneOutlined,
+  SendOutlined,
+  UserOutlined,
   WifiOutlined,
 } from '@ant-design/icons';
-import { motion, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, motion, useInView, useReducedMotion } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
+import { BrandLogo } from '../../components/ui';
 import { slideFrom, stagger } from './shared';
 
 /**
- * Raqobatchilardan ajratib turuvchi uch imkoniyat — har biri jonli
- * mini-illyustratsiya bilan: chiroqni avtomatik boshqarish, oflayn rejim
- * va har qanday qurilmada ishlash.
+ * Klubni ajratib turuvchi imkoniyatlar — har biri jonli mini-illyustratsiya
+ * bilan: egaga Telegram bot (hisobot va darhol xabarlar), chiroqni avtomatik
+ * boshqarish, oflayn rejim va har qanday qurilmada ishlash.
  */
 
 /** Avtomatik almashuvchi holat — `reduce` rejimida to'xtaydi (statik ko'rinish) */
@@ -38,6 +44,165 @@ const Bullet = ({ children }: { children: ReactNode }) => (
     <span>{children}</span>
   </li>
 );
+
+/* ------------------------------------------- Egaga Telegram bot illyustratsiyasi */
+
+/**
+ * Bot xabarlari birin-ketin keladi (haqiqiy bot matnlari asosida:
+ * server/src/modules/owner-telegram): ertalabki hisobot, bekor qilingan o'yin,
+ * smena yopilishi va /hozir buyrug'i. Faqat ekranda ko'rinib turganda yuradi;
+ * harakat cheklangan bo'lsa — hammasi statik.
+ */
+const OWNER_FEED = ['report', 'cancel', 'shift', 'ask', 'now'] as const;
+type OwnerMessage = (typeof OWNER_FEED)[number];
+/** Xabarlar orasidagi pauza (ms); oxirgisidan keyin tasma tozalanib, qaytadan */
+const OWNER_GAP = 1900;
+const OWNER_HOLD = 4200;
+const NBSP = '\u00a0';
+
+const OwnerBotDemo = () => {
+  const { t } = useTranslation();
+  const reduce = useReducedMotion();
+  const ref = useRef<HTMLDivElement>(null);
+  const inView = useInView(ref, { amount: 0.35 });
+  const [count, setCount] = useState(1);
+  const shown = reduce ? OWNER_FEED.length : count;
+
+  useEffect(() => {
+    if (reduce || !inView) return undefined;
+    const done = count >= OWNER_FEED.length;
+    const delay = done ? OWNER_HOLD : count === 0 ? 450 : OWNER_GAP;
+    const id = window.setTimeout(() => setCount(done ? 0 : count + 1), delay);
+    return () => window.clearTimeout(id);
+  }, [count, inView, reduce]);
+
+  const money = (amount: string) => t('landing.replayMoney', { amount: amount.replace(/ /g, NBSP) });
+  const table = (n: number) => `${t('common.table')} ${n}`;
+
+  const render = (id: OwnerMessage): ReactNode => {
+    switch (id) {
+      case 'report':
+        return (
+          <div className="lp-ob-msg is-report">
+            <div className="lp-ob-msg__head">
+              <BarChartOutlined aria-hidden />
+              <strong>{t('landing.ownerBotReport')}</strong>
+              <time>09:00</time>
+            </div>
+            <div className="lp-ob-kpi">
+              <span>{t('landing.ownerBotRevenue')}</span>
+              <strong>{money('4 850 000')}</strong>
+            </div>
+            <div className="lp-ob-split" aria-hidden>
+              <i className="is-c1" style={{ flexGrow: 58 }} />
+              <i className="is-c2" style={{ flexGrow: 30 }} />
+              <i className="is-c3" style={{ flexGrow: 12 }} />
+            </div>
+            <ul className="lp-ob-legend">
+              <li className="is-c1">{t('landing.ownerBotCash')}</li>
+              <li className="is-c2">{t('landing.ownerBotCard')}</li>
+              <li className="is-c3">{t('landing.ownerBotTransfer')}</li>
+            </ul>
+            <div className="lp-ob-row">
+              <span>
+                {t('landing.ownerBotGames')}: <b>38</b>
+              </span>
+              <span>
+                {t('landing.ownerBotTopTable')}: <b>{table(5)}</b>
+              </span>
+            </div>
+            <div className="lp-ob-ok">
+              <CheckCircleFilled aria-hidden /> {t('landing.ownerBotShiftOk')}
+            </div>
+          </div>
+        );
+      case 'cancel':
+        return (
+          <div className="lp-ob-msg is-alert">
+            <div className="lp-ob-msg__head">
+              <CloseCircleFilled aria-hidden />
+              <strong>{t('landing.ownerBotCancelTitle')}</strong>
+              <time>14:26</time>
+            </div>
+            <p>
+              {table(3)} · {t('landing.replayMinutes', { n: 42 })}
+            </p>
+            <p>
+              {t('landing.ownerBotCancelSum')}: <b>{money('63 000')}</b>
+            </p>
+            <p className="lp-ob-msg__who">
+              <UserOutlined aria-hidden /> {t('landing.ownerBotCashierName')} · {t('landing.ownerBotCashier')}
+            </p>
+          </div>
+        );
+      case 'shift':
+        return (
+          <div className="lp-ob-msg is-warn">
+            <div className="lp-ob-msg__head">
+              <FileDoneOutlined aria-hidden />
+              <strong>{t('landing.ownerBotShiftTitle')}</strong>
+              <time>23:02</time>
+            </div>
+            <p>
+              {t('landing.ownerBotShiftCollected')}: <b>{money('2 340 000')}</b>
+            </p>
+            <p>
+              {t('landing.ownerBotShiftDiff')}: <b className="is-neg">−{money('20 000')}</b>
+            </p>
+          </div>
+        );
+      case 'ask':
+        return (
+          <div className="lp-ob-msg is-out">
+            <code>/hozir</code>
+          </div>
+        );
+      default:
+        return (
+          <div className="lp-ob-msg is-now">
+            <div className="lp-ob-tables" aria-hidden>
+              {Array.from({ length: 8 }, (_, i) => (
+                <i key={i} className={i < 5 ? 'is-busy' : undefined} />
+              ))}
+            </div>
+            <p>{t('landing.ownerBotNow', { busy: 5, free: 3 })}</p>
+          </div>
+        );
+    }
+  };
+
+  return (
+    <div ref={ref} className={`lp-ownerbot-demo${reduce ? ' is-static' : ''}`}>
+      <div className="lp-ownerbot-demo__head">
+        <span className="lp-ownerbot-demo__avatar">
+          <BrandLogo size={22} />
+        </span>
+        <span className="lp-ownerbot-demo__title">
+          <strong>Billiard Club</strong>
+          <small>{t('landing.replayBot')}</small>
+        </span>
+        <SendOutlined className="lp-ownerbot-demo__tg" aria-hidden />
+      </div>
+      <div className="lp-ownerbot-demo__feed">
+        <AnimatePresence initial={false}>
+          {OWNER_FEED.slice(0, shown).map((id) => (
+            <motion.div
+              key={id}
+              className={`lp-ob-item${id === 'ask' ? ' is-out' : ''}`}
+              layout="position"
+              initial={{ opacity: 0, y: 18, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, transition: { duration: 0.3 } }}
+              transition={{ type: 'spring', stiffness: 260, damping: 28 }}
+            >
+              {render(id)}
+            </motion.div>
+          ))}
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+};
 
 /* --------------------------------------------------- Chiroq illyustratsiyasi */
 
@@ -156,6 +321,13 @@ const Highlights = () => {
     visual: ReactNode;
     extra?: ReactNode;
   }[] = [
+    {
+      id: 'owner-bot',
+      icon: <SendOutlined />,
+      key: 'ownerBot',
+      bullets: ['ownerBotB1', 'ownerBotB2', 'ownerBotB3', 'ownerBotB4'],
+      visual: <OwnerBotDemo />,
+    },
     {
       id: 'lights',
       icon: <BulbFilled />,

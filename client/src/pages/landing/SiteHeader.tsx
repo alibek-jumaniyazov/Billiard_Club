@@ -14,6 +14,8 @@ export interface HeaderLink {
   secondary?: boolean;
   /** Faqat telefon menyusida */
   drawerOnly?: boolean;
+  /** Shu bandga tegishli qo'shimcha bo'limlar (scrollspy ular ustida ham shu bandni yoqadi) */
+  spyIds?: string[];
 }
 
 interface SiteHeaderProps {
@@ -78,14 +80,21 @@ const SiteHeader = ({ links, lang, onLang, onLogin, onStart }: SiteHeaderProps) 
   /* Qaysi bo'lim ekran o'rtasida — o'sha nav bandi faol */
   useEffect(() => {
     if (typeof IntersectionObserver === 'undefined') return;
+    // Bo'lim id → nav bandi id (qo'shimcha bo'limlar o'z bandiga bog'lanadi)
+    const owner = new Map<string, string>();
+    for (const link of desktopLinks) {
+      for (const id of [link.id, ...(link.spyIds ?? [])]) owner.set(id, link.id);
+    }
     const io = new IntersectionObserver(
       (entries) => {
-        for (const entry of entries) if (entry.isIntersecting) setActive(entry.target.id);
+        for (const entry of entries) {
+          if (entry.isIntersecting) setActive(owner.get(entry.target.id) ?? entry.target.id);
+        }
       },
       { rootMargin: '-45% 0px -50% 0px' },
     );
-    for (const link of desktopLinks) {
-      const el = document.getElementById(link.id);
+    for (const id of owner.keys()) {
+      const el = document.getElementById(id);
       if (el) io.observe(el);
     }
     // Hero ustida hech biri faol emas
