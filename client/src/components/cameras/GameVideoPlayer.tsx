@@ -6,6 +6,7 @@ import {
   DownloadOutlined,
   LeftOutlined,
   LoadingOutlined,
+  MutedOutlined,
   ReloadOutlined,
   RightOutlined,
   StopOutlined,
@@ -34,6 +35,44 @@ const MAX_POLL_FAILURES = 3;
 const SLOW_MS = 90_000;
 
 type Preparing = Extract<VideoPlayback, { state: 'preparing' }>;
+
+/** Foydalanuvchi ovozni o'zi o'chirgan bo'lsa — keyingi qism va keyingi safar ham ovozsiz boshlanadi */
+const MUTED_KEY = 'bc.videoMuted';
+const readMuted = (): boolean => {
+  try {
+    return localStorage.getItem(MUTED_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+const saveMuted = (muted: boolean) => {
+  try {
+    if (muted) localStorage.setItem(MUTED_KEY, '1');
+    else localStorage.removeItem(MUTED_KEY);
+  } catch {
+    /* maxfiy rejim — eslab qolinmaydi */
+  }
+};
+
+type MediaTracks = HTMLVideoElement & {
+  audioTracks?: { length: number };
+  mozHasAudio?: boolean;
+  webkitAudioDecodedByteCount?: number;
+  webkitVideoDecodedByteCount?: number;
+};
+/**
+ * Videoda ovoz yo'lagi bormi. Safari va Firefox metama'lumotdan aytadi; Chrome oilasi —
+ * biroz o'ynagach (`decoded` baytlar: video bor, ovoz yo'q = ovozsiz). Noma'lum — null.
+ */
+const hasAudioTrack = (el: HTMLVideoElement): boolean | null => {
+  const m = el as MediaTracks;
+  if (m.audioTracks && typeof m.audioTracks.length === 'number') return m.audioTracks.length > 0;
+  if (typeof m.mozHasAudio === 'boolean') return m.mozHasAudio;
+  if (typeof m.webkitAudioDecodedByteCount === 'number' && (m.webkitVideoDecodedByteCount ?? 0) > 0 && el.currentTime >= 1) {
+    return m.webkitAudioDecodedByteCount > 0;
+  }
+  return null;
+};
 
 type Phase =
   | { kind: 'idle' }
@@ -72,6 +111,14 @@ const GameVideoPlayer = ({ video, canDownload }: GameVideoPlayerProps) => {
   const resumeAt = useRef(0);
   const retried = useRef(false);
   const prefetched = useRef(new Set<string>());
+  /** Brauzer ovozli avtomatik ijroni to'sdi — video ovozsiz o'ynayapti, «Ovozni yoqish» ko'rinadi */
+  const [soundBlocked, setSoundBlocked] = useState(false);
+  /** Video ovozsiz yozilgan (eski yozuv yoki mikrofonsiz kamera) — tugma ko'rsatilmaydi */
+  const [silentVideo, setSilentVideo] = useState(false);
+  /** Ovozni biz (brauzer talabi bilan) o'chirdik — bu foydalanuvchi tanlovi emas */
+  const autoMuted = useRef(false);
+  /** Element bosish ichida «ochildi» (pastda unlockMedia) */
+  const unlocked = useRef(false);
 
   // Birinchi ko'rsa bo'ladigan qism (yozilayotgan video tayyor bo'lsa ro'yxat keyin keladi)
   useEffect(() => {
@@ -122,28 +169,123 @@ const GameVideoPlayer = ({ video, canDownload }: GameVideoPlayerProps) => {
     };
   }, [active, sessionId, clipId, partIndex, playable, attempt, t]);
 
-  const choose = (key: string) => {
+  /*
+   * `<video>` elementi BITTA va qismlar orasida almashmaydi — faqat manbasi o'zgaradi.
+   * iPhone, iPad va Safari ovozli ijroga har bir element uchun alohida va faqat bosish
+   * paytida ruxsat beradi, qism esa serverda tayyorlanguncha bosish «tugab» qoladi.
+   * Shuning uchun bosishning o'zida (manba hali yo'q) element bir marta ochiladi: tayyor
+   * bo'lgan qism ham, keyingi qismlar ham ovoz bilan, qayta bosishsiz davom etadi.
+   */
+  const unlockMedia = () => {
+    const el = mediaRef.current;
+    if (!el || unlocked.current || el.hasAttribute('src')) return;
+    unlocked.current = true;
+    Promise.resolve(el.play()).catch(() => undefined);
+    el.pause();
+  };
+
+  /** Eski qism to'xtaydi va yuklanishi uziladi (mobil internet tejaladi); element o'zi qoladi */
+  const releaseMedia = () => {
+    const el = mediaRef.current;
+    if (!el || !el.hasAttribute('src')) return;
+    el.pause();
+    el.removeAttribute('src');
+    el.load();
+  };
+
+  /** `byUser` — bosish orqali (qism tugab o'zi o'tganda emas) */
+  const choose = (key: string, byUser = true) => {
     if (key !== currentKey) {
       resumeAt.current = 0;
       retried.current = false;
+      // Shu zahoti: eski qism ovozi yangi qism tayyorlanayotganda eshitilib turmasin
+      releaseMedia();
       setCurrentKey(key);
       // Shu renderning o'zida: eski qism videosi yangi qism nomi bilan bir lahza ham ochilmasin
       setPhase({ kind: 'loading' });
     }
+    if (byUser) unlockMedia();
     setActive(true);
   };
 
   const retry = () => {
+    unlockMedia();
     retried.current = false;
     setAttempt((n) => n + 1);
   };
 
+  /*
+   * Ijro OVOZ BILAN boshlanadi (avval `muted` edi — mijoz videosi ovozsiz ko'rinardi).
+   * «Ko'rish» bosilgani uchun Chrome, Edge, Firefox va desktop dastur ovozli ijroga ruxsat
+   * beradi. iPhone (Safari) va ba'zi WebView yangi videoni faqat ovozsiz boshlashga ruxsat
+   * beradi — shunda ovozsiz boshlanadi va bitta bosish bilan yoqiladigan tugma chiqadi.
+   */
+  const readySrc = phase.kind === 'ready' ? phase.src : null;
+  const readyKey = readySrc && current ? `${current.key}:${attempt}` : null;
+  useEffect(() => {
+    const el = mediaRef.current;
+    if (!el) return;
+    if (!readyKey || !readySrc) {
+      releaseMedia();
+      return;
+    }
+    autoMuted.current = false;
+    setSoundBlocked(false);
+    setSilentVideo(false);
+    el.muted = readMuted();
+    el.src = readySrc;
+    // Promise.resolve: juda eski brauzerda play() hech narsa qaytarmaydi
+    Promise.resolve(el.play()).catch((err: unknown) => {
+      if (mediaRef.current !== el || el.getAttribute('src') !== readySrc) return; // boshqa qismga o'tildi
+      if ((err as { name?: string } | null)?.name !== 'NotAllowedError' || el.muted) return;
+      autoMuted.current = true;
+      el.muted = true;
+      setSoundBlocked(true);
+      Promise.resolve(el.play()).catch(() => undefined);
+    });
+    // releaseMedia — barqaror (faqat ref bilan ishlaydi)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readyKey, readySrc]);
+
+  const enableSound = () => {
+    const el = mediaRef.current;
+    if (!el) return;
+    autoMuted.current = false;
+    unlocked.current = true;
+    el.muted = false;
+    if (el.volume === 0) el.volume = 1;
+    setSoundBlocked(false);
+    saveMuted(false);
+    if (el.paused) Promise.resolve(el.play()).catch(() => undefined);
+  };
+
+  const onVolumeChange = () => {
+    const el = mediaRef.current;
+    if (!el) return;
+    if (autoMuted.current) {
+      // Ovozni o'zimiz o'chirdik — tanlov sifatida saqlanmaydi; foydalanuvchi pleyer
+      // tugmasi bilan yoqsa — «Ovozni yoqish» yopiladi
+      if (el.muted) return;
+      autoMuted.current = false;
+      setSoundBlocked(false);
+    }
+    saveMuted(el.muted);
+  };
+
   const onLoadedMetadata = () => {
     const el = mediaRef.current;
-    if (el && resumeAt.current > 0) {
+    if (!el) return;
+    if (resumeAt.current > 0) {
       el.currentTime = Math.min(resumeAt.current, Math.max(0, (el.duration || resumeAt.current) - 1));
       resumeAt.current = 0;
     }
+    setSilentVideo(hasAudioTrack(el) === false);
+  };
+
+  // Chrome oilasida ovoz yo'lagi metama'lumotda ko'rinmaydi — tugma ko'ringanda biroz o'ynagach aniqlanadi
+  const onTimeUpdate = () => {
+    const el = mediaRef.current;
+    if (el && soundBlocked && !silentVideo && hasAudioTrack(el) === false) setSilentVideo(true);
   };
 
   const onPlaying = () => {
@@ -156,7 +298,7 @@ const GameVideoPlayer = ({ video, canDownload }: GameVideoPlayerProps) => {
   };
 
   const onEnded = () => {
-    if (next) choose(next.key);
+    if (next) choose(next.key, false);
   };
 
   const onError = () => {
@@ -248,26 +390,7 @@ const GameVideoPlayer = ({ video, canDownload }: GameVideoPlayerProps) => {
         );
       }
       case 'ready':
-        return (
-          <video
-            key={`${current.key}:${attempt}`}
-            ref={mediaRef}
-            className="game-video__media"
-            src={phase.src}
-            controls
-            autoPlay
-            muted
-            playsInline
-            preload="auto"
-            controlsList="nodownload noremoteplayback"
-            // Yuklab olish faqat adminga: boshqalarda brauzerning «Videoni saqlash» menyusi ham yopiq
-            onContextMenu={canDownload ? undefined : (e) => e.preventDefault()}
-            onLoadedMetadata={onLoadedMetadata}
-            onPlaying={onPlaying}
-            onEnded={onEnded}
-            onError={onError}
-          />
-        );
+        return null;
       case 'unavailable':
         return (
           <div className="game-video__center">
@@ -302,6 +425,7 @@ const GameVideoPlayer = ({ video, canDownload }: GameVideoPlayerProps) => {
     }
   };
 
+  const showVideo = phase.kind === 'ready' && playable;
   const total = parts.length;
   // Ikki qatorli sarlavha (tor ekranda ham qisqarmaydi): «3/4-qism» / «Stol 1 · 21:37–21:48»
   const captionTitle = current && (total > 1 ? t('cameras.player_partOf', { n: current.index, total }) : current.tableName);
@@ -309,7 +433,32 @@ const GameVideoPlayer = ({ video, canDownload }: GameVideoPlayerProps) => {
 
   return (
     <div className="game-video">
-      <div className={`game-video__stage${phase.kind === 'ready' ? ' is-playing' : ''}`}>{renderStage()}</div>
+      <div className={`game-video__stage${showVideo ? ' is-playing' : ''}`}>
+        {/* Doim joyida (manbasi effektda beriladi); tayyor bo'lmaganda ko'rinmaydi */}
+        <video
+          ref={mediaRef}
+          className={`game-video__media${showVideo ? '' : ' is-hidden'}`}
+          controls
+          playsInline
+          preload="auto"
+          controlsList="nodownload noremoteplayback"
+          // Yuklab olish faqat adminga: boshqalarda brauzerning «Videoni saqlash» menyusi ham yopiq
+          onContextMenu={canDownload ? undefined : (e) => e.preventDefault()}
+          onLoadedMetadata={onLoadedMetadata}
+          onVolumeChange={onVolumeChange}
+          onTimeUpdate={onTimeUpdate}
+          onPlaying={onPlaying}
+          onEnded={onEnded}
+          onError={onError}
+        />
+        {renderStage()}
+        {showVideo && soundBlocked && !silentVideo && (
+          <button type="button" className="game-video__unmute" onClick={enableSound}>
+            <MutedOutlined aria-hidden />
+            <span>{t('cameras.player_soundOn')}</span>
+          </button>
+        )}
+      </div>
 
       {current && (
         <div className="game-video__bar">

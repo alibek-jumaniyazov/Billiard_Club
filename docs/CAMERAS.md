@@ -15,6 +15,8 @@
   (klub, stol, vaqt, davomiylik, summa) bilan **videoni o'zi yuboradi**.
 - Videoni **saytning o'zida** ham ko'rish mumkin: **O'yinlar tarixi → o'yin → «Videoni ko'rish»** — pleyer
   (oldinga-orqaga o'tkazish, to'liq ekran, qismlar va keyingi qismga o'zi o'tish). Telefon va kompyuterda.
+- **Ovoz bilan:** mikrofoni bor kameralarda video **ovoz bilan** yoziladi va mijozga Telegram'da ham, saytda
+  ham ovoz bilan boradi (dastur 1.5.1 dan, 3.1-bo'lim).
 - Kassirga qo'shimcha ish yo'q: hammasi o'yinni boshlash/yakunlash tugmalariga bog'langan.
 - Ulash oson: dastur (1.5.0 dan) tarmoqdagi Hikvision NVR/DVR va kameralarni **o'zi topadi**. Admin faqat
   login/parolni yozadi, kanallarni suratiga qarab stollarga biriktiradi va **hammasini bir yo'la** qo'shadi
@@ -32,7 +34,7 @@
           │ (server: o'yin uchun video va kod yaratadi)
           ▼
  Klub kompyuteri — Billiard Club dasturi («yozuvchi»)
-   • kamera oqimini FFmpeg bilan 1 daqiqalik bo'laklarga yozadi (diskka, o'zgartirmasdan)
+   • kamera oqimini FFmpeg bilan 1 daqiqalik bo'laklarga yozadi (tasvir o'zgartirmasdan, ovoz — AAC)
    • o'yin tugagach yozuvni qismlarga ajratadi (Telegram chegarasi: 45 MB)
    • video KOMPYUTERDA qoladi — faqat mijoz so'raganda yuklanadi
           │
@@ -62,7 +64,7 @@
 | Klub kompyuteri | Windows 10/11, Billiard Club kompyuter dasturining **kameralar bo'limi bor yangi versiyasi**. Kassa kompyuterining o'zi bo'lishi mumkin. Ish vaqtida yoqiq turishi kerak. |
 | Kameralar | IP kamera yoki NVR/DVR, kompyuter bilan **bitta lokal tarmoqda**, RTSP yoqilgan. |
 | FFmpeg | Bepul dastur. Kameralar sahifasidagi **«Avtomatik o'rnatish»** tugmasi o'zi o'rnatadi (dastur 1.4.9 dan). Qo'lda: `winget install -e --id Gyan.FFmpeg.Essentials --source winget --accept-source-agreements --accept-package-agreements` (dastur o'zi topadi). |
-| Disk | Kamera boshiga 1 soat yozuv ≈ 0,2–0,5 GB (qo'shimcha oqim, H.264). Videolar uchun ajratiladigan joy sozlanadi (20–2000 GB, standart 100 GB). |
+| Disk | Kamera boshiga 1 soat yozuv ≈ 0,2–0,5 GB (qo'shimcha oqim, H.264; ovoz soatiga ≈ 22 MB qo'shadi). Videolar uchun ajratiladigan joy sozlanadi (20–2000 GB, standart 100 GB). |
 | Internet | Faqat video yuborilganda ishlatiladi (bir qism ≤ 45 MB). |
 
 ---
@@ -79,7 +81,7 @@ Har qanday RTSP kamera. Mashhur brendlar uchun manzil o'zi tuziladi:
 | Reolink | `/h264Preview_01_main`, `/h264Preview_01_sub` | |
 | TP-Link Tapo / VIGI | `/stream1`, `/stream2` | Tapo'da ilovada «Camera account» yaratiladi |
 | Boshqa | to'liq `rtsp://…` manzil | |
-| Sinov kamerasi | — | Kamerasiz tekshirish: kompyuter rangli sinov tasvirini yozadi |
+| Sinov kamerasi | — | Kamerasiz tekshirish: kompyuter rangli sinov tasviri va har soniyada qisqa signal ovozini yozadi |
 
 ### Hikvision — tavsiya etilgan sozlash (veb-panel yoki iVMS/SADP)
 
@@ -97,6 +99,41 @@ Har qanday RTSP kamera. Mashhur brendlar uchun manzil o'zi tuziladi:
 
 > Asosiy oqimni (to'liq sifat) ham tanlash mumkin, lekin hajm bir necha baravar katta: disk tezroq to'ladi,
 > qismlar ko'payadi va Telegram'ga yuklash uzoqroq davom etadi.
+
+### 3.1. Ovoz (desktop 1.5.1 dan)
+
+Mikrofoni bor kamera ovozni oqim ichida bersa — o'yin videosi **ovoz bilan** yoziladi va mijozga Telegram'da
+ham, saytdagi pleyerda ham ovoz bilan boradi. Mikrofonsiz kamera — ovozsiz, ikkalasida ham hech narsa
+sozlash shart emas.
+
+- **Qanday yoziladi:** tasvir avvalgidek o'zgartirmasdan saqlanadi, ovoz esa yozish paytida **AAC (48 kHz,
+  mono, ~48 kbit/s)** ga o'tkaziladi — kameralarning G.711/G.726 ovozini Telegram, iPhone va barcha
+  brauzerlar to'g'ridan-to'g'ri o'ynay olmaydi. Protsessorga yuk sezilmaydi, diskka soatiga ≈ 22 MB qo'shiladi.
+- **Kamerada ovozni yoqish** (ko'p kameralarda zavoddan o'chiq bo'ladi):
+  - *Hikvision / HiWatch:* Configuration → Video/Audio → **Video** → *Stream Type*: dasturda tanlangan oqim
+    (*Sub Stream* yoki *Main Stream*) → *Video Type*: **Video&Audio** → Save. **Audio** yorlig'ida:
+    *Audio Encoding* — **G.711ulaw** (yoki G.711alaw / AAC), *Audio Input* — **MicIn** (ichki mikrofon)
+    yoki tashqi mikrofon uchun *LineIn*, *Input Volume* — 50–70.
+  - *NVR orqali ulangan kamera:* NVR menyusi → Camera → Encoding Parameters → shu kanal va oqim uchun
+    *Stream Type*: **Video & Audio** (asosiy va qo'shimcha oqim alohida sozlanadi).
+  - *Dahua / IMOU:* Setup → Camera → Audio → shu oqim (Main/Sub) uchun **Enable**, *Encode Mode*:
+    G.711A / G.711Mu / AAC.
+- **Tekshirish:** kamerani tahrirlash → **«Ulanishni sinash»** — natijada «Ovoz: bor (G.711μ)» yoki
+  «Ovoz: kamera ovoz bermayapti» ko'rinadi. Kameralar ro'yxatida har kamera ostida ovoz holati:
+
+  | Holat | Ma'nosi |
+  |---|---|
+  | Ovoz bilan yoziladi · G.711μ | Hammasi joyida |
+  | Kamera ovoz bermayapti — video ovozsiz | Kamerada mikrofon yo'q yoki ovoz o'chiq — yuqoridagi sozlash (ⓘ ichida ham yozilgan) |
+  | Ovozni yozib bo'lmadi — video hozircha ovozsiz yoziladi | Kamera ovozni noodatiy kodekda beradi yoki ovoz kelmayapti — kodekni G.711 yoki AAC ga o'zgartiring |
+  | Ovoz yozilmaydi (sozlamada o'chirilgan) | Shu kamera uchun «Ovozni yozish» o'chirilgan |
+
+- **Video hech qachon yo'qolmaydi:** kamera «ovoz bor» deb e'lon qilib, ovoz yubormasa yoki ovozi buzuq bo'lsa,
+  dastur ~25 soniya ichida shu kamerani **ovozsiz** yozishga o'tadi va ovozni keyinroq o'zi qayta sinaydi
+  (30 daqiqa, 2 soat, 8 soat, … ko'pi bilan sutkada bir marta).
+- **O'chirish:** kamerani tahrirlash → **«Ovozni yozish»** (masalan, faqat tasvir kerak bo'lsa).
+- 1.5.1 dan oldin yozilgan videolar ovozsiz qoladi — o'zgarish yangilanishdan keyingi o'yinlardan boshlab.
+- Telegram ovozsiz MP4 ni «GIF» (animatsiya) qilib ko'rsatadi; ovozli video — oddiy video (ovoz tugmasi bilan).
 
 ---
 
@@ -194,6 +231,9 @@ IP ni ham, kodekni ham almashtirmaydi. Parol:
   video o'zi yuklanadi. Kompyuter boshqa qismni yuklayotgan bo'lsa — «Navbatda».
 - Ko'rish huquqi — o'yinlar tarixini ko'ra oladigan xodimlarda (admin, kassir, operator). **Yuklab olish**
   tugmasi — faqat adminda.
+- Video **ovoz bilan** boshlanadi. iPhone/Safari ba'zan ovozli avtomatik ijroni to'sadi — shunda video
+  ovozsiz boshlanadi va tepada **«Ovozni yoqish»** tugmasi chiqadi: bir marta bosiladi, keyingi qismlar ham
+  ovoz bilan davom etadi. Ovozni o'zingiz o'chirsangiz — keyingi safar ham ovozsiz boshlanadi.
 
 ---
 
@@ -273,6 +313,8 @@ Telegram orqali berish o'chiq bo'ladi.
   3 soat) bilan HMAC orqali bog'langan — boshqa qism yoki klubga o'zgartirib bo'lmaydi, muddati o'tgach
   ishlamaydi (pleyer o'zi yangisini oladi). Havolani faqat tizimga kirgan xodim oladi.
 - Klub o'chirilganda uning barcha kamera ma'lumotlari ham o'chiriladi.
+- Mikrofonli kameralar **ovozni ham** yozadi: zalda «Videokuzatuv (ovoz bilan)» belgisini qo'yish tavsiya
+  etiladi. Ovoz kerak bo'lmasa — kamerada yoki dasturda («Ovozni yozish») o'chiring.
 - Yozuvchi kaliti faqat shu klubning o'yinlarini ko'radi; uni Kameralar sahifasidan istalgan payt uzish mumkin.
 
 ---
@@ -283,7 +325,7 @@ Telegram orqali berish o'chiq bo'ladi.
   video yaratilmaydi.
 - Yozuvchi kompyuter o'yin vaqtida o'chiq bo'lsa, shu vaqt yozilmaydi.
 - Haqiqiy Hikvision kamera va haqiqiy Telegram bilan sinov klubda o'tkazilishi kerak: ishlab chiqishda
-  sinov kamerasi (FFmpeg sinov tasviri) va soxta Telegram API bilan to'liq oqim tekshirilgan.
+  sinov kamerasi (FFmpeg sinov tasviri va signal ovozi) va soxta Telegram API bilan to'liq oqim tekshirilgan.
 - Rasmiy Telegram API'da bitta fayl 50 MB gacha — shuning uchun video qismlarga bo'linadi
   (`REPLAY_TELEGRAM_API_BASE` bilan o'z Bot API serveringizda bu chegara 2000 MB).
 - Kamera bitreyti juda yuqori bo'lsa qism H.264 ga qayta siqiladi (kompyuter protsessori ishlaydi).
@@ -303,6 +345,9 @@ Telegram orqali berish o'chiq bo'ladi.
 | Kanal «Oflayn» | Kamera NVR ga ulanmagan yoki kamera paroli NVR dagidan farq qiladi (NVR menyusi → Kamera). |
 | «Login yoki parol noto'g'ri» | Kamera foydalanuvchisi/parolini tekshiring; Hikvision'da ko'p xato urinishdan keyin foydalanuvchi vaqtincha bloklanadi. |
 | HEVC ogohlantirishi | Kamerada qo'shimcha oqimni H.264 ga o'tkazing (3-bo'lim). |
+| Video ovozsiz keldi | Kameralar ro'yxatida shu kameraning ovoz holatiga qarang (3.1-bo'lim): «Kamera ovoz bermayapti» — kamerada shu oqim uchun **Video&Audio** ni yoqing; mikrofon borligini tekshiring. 1.5.1 dan oldingi yozuvlar ovozsiz qoladi. |
+| «Ovozni yozib bo'lmadi» | Kamera ovoz kodekini **G.711** (ulaw/alaw) yoki **AAC** ga o'zgartiring. Dastur ovozni o'zi qayta sinaydi; darhol sinash uchun dasturni qayta ishga tushiring. Video bu vaqtda ovozsiz yozilaveradi. |
+| Pleyerda «Ovozni yoqish» tugmasi | Brauzer (iPhone/Safari) ovozli avtomatik ijroni to'sdi — tugmani bir marta bosing. |
 | «FFmpeg topilmadi» | «Avtomatik o'rnatish» tugmasi, yoki `winget install -e --id Gyan.FFmpeg.Essentials --source winget --accept-source-agreements --accept-package-agreements`, keyin «Qayta tekshirish». |
 | Terminalda «msstore … 0x8a150044» | Microsoft Store manbasi shu kompyuterda ishlamaydi — FFmpeg uchun u kerak emas. Buyruqda `--source winget` bo'lsin (dasturdagi buyruqda bor). Paket nomi aynan `Gyan.FFmpeg.Essentials` (nuqtalar bilan, `-e` da katta-kichik harf ham muhim) — qo'lda yozmasdan nusxalang. |
 | Terminalda «winget yo'q» | Windows'da «App Installer» yo'q (eski Windows 10). ffmpeg.org → Download → Windows → gyan.dev dan `ffmpeg-release-essentials.zip` ni yuklab oching va dasturda «ffmpeg.exe ni tanlash» orqali `bin\ffmpeg.exe` ni ko'rsating. |

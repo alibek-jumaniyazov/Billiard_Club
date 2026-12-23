@@ -12,7 +12,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, Repository } from 'typeorm';
 import { returningRows } from '../../common/db/returning-rows';
 import { PlatformConfigService } from '../../common/platform-config/platform-config.service';
-import { CameraAgent, CameraAgentStatus } from '../../entities/camera-agent.entity';
+import { CAMERA_AUDIO_STATES, CameraAgent, CameraAgentStatus, CameraAudioState } from '../../entities/camera-agent.entity';
 import { ClipPart, ClipState, SessionVideoClip } from '../../entities/session-video-clip.entity';
 import { SessionVideo } from '../../entities/session-video.entity';
 import { CameraMediaService } from './camera-media.service';
@@ -555,6 +555,8 @@ export class CamerasService {
           codec: c.codec ?? null,
           width: c.width ?? null,
           height: c.height ?? null,
+          audio: c.audio && CAMERA_AUDIO_STATES.has(c.audio) ? (c.audio as CameraAudioState) : null,
+          audioCodec: c.audioCodec ? c.audioCodec.slice(0, 20) : null,
         }));
         const before = new Set((agent.tableIds ?? []).map(Number));
         added = tableIds.filter((id) => !before.has(id));

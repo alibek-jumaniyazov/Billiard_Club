@@ -15,6 +15,7 @@ alohida terminal oynasida ishga tushiradi: `winget install -e --id Gyan.FFmpeg.E
 O'rnatgichga FFmpeg qo'shish uchun `npm run dist` dan oldin bu papkaga
 `ffmpeg.exe` va `ffprobe.exe` ni (va litsenziya faylini) joylang. Fayllar git'ga
 kirmaydi. Diqqat: GPL yig'malarini (masalan libx264 bilan) tarqatish GPL shartlariga
-bo'ysunadi — tijoriy tarqatishdan oldin litsenziyani tekshiring. Yozish `-c copy`
-bilan ishlaydi, ya'ni LGPL yig'masi ham yetarli (faqat «sinov kamerasi» va juda
-katta qismlarni kichraytirish H.264 kodlovchisini talab qiladi).
+bo'ysunadi — tijoriy tarqatishdan oldin litsenziyani tekshiring. Tasvir `-c:v copy`
+bilan yoziladi, kamera ovozi esa FFmpeg ning o'z AAC kodlovchisiga (LGPL) o'tkaziladi,
+ya'ni LGPL yig'masi ham yetarli (faqat «sinov kamerasi» va juda katta qismlarni
+kichraytirish H.264 kodlovchisini talab qiladi).

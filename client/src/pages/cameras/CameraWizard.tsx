@@ -49,7 +49,7 @@ import {
   type CameraSetupHub,
   type SetupRow,
 } from '../../utils/cameraSetup';
-import { isHevc } from '../../utils/cameras';
+import { audioCodecLabel, isHevc } from '../../utils/cameras';
 
 const { Text, Title, Paragraph } = Typography;
 
@@ -559,7 +559,18 @@ const CameraWizard = ({ hub, tables, ffmpegOk, autoStart = false, onSaved, onClo
       <Text type="success" className="cam-wizard__rtsp">
         <CheckCircleFilled />{' '}
         {t('cameras.wiz_rtspOk', {
-          info: streamLabel({ codec: result.codec, width: result.width, height: result.height, fps: null }) || 'OK',
+          info:
+            [
+              streamLabel({ codec: result.codec, width: result.width, height: result.height, fps: null }) || 'OK',
+              // Ovoz (desktop 1.5.1 dan): oqimda bormi — yozuv ham aynan shunday bo'ladi
+              result.audio === undefined
+                ? null
+                : result.audio
+                  ? t('cameras.wiz_rtspAudio', { codec: audioCodecLabel(result.audio) })
+                  : t('cameras.wiz_rtspNoAudio'),
+            ]
+              .filter(Boolean)
+              .join(' · '),
         })}
       </Text>
     ) : (

@@ -167,7 +167,8 @@ class CameraAgent extends EventEmitter {
     this.lastUpload = null;
     /** Proksi (nginx client_max_body_size) qabul qilgan eng katta bo'lak — 413 dan keyin eslab qolinadi */
     this.chunkLimit = null;
-    this.startCache = new Map();
+    /** Bo'lak fayllari haqida (vaqt belgisi, ovoz bormi) — ffprobe ni qayta chaqirmaslik uchun */
+    this.segCache = new Map();
 
     this.lastReportAt = 0;
     this.lastProgressAt = 0;
@@ -662,6 +663,7 @@ class CameraAgent extends EventEmitter {
       const online = st?.recording ? true : st?.online ?? idleOnline;
       const lastError = st?.recording ? null : st?.lastError ?? (reachable && !reachable.ok ? reachable.error : null);
       const host = camera.vendor === 'test' ? 'test' : camera.vendor === 'custom' ? camera.host : `${camera.host}:${camera.port}`;
+      const audio = camera.audio === false ? 'off' : st?.audio ?? null;
       return {
         id: camera.id.slice(0, 64),
         name: String(camera.name).slice(0, 100),
@@ -674,6 +676,8 @@ class CameraAgent extends EventEmitter {
         ...(st?.codec ? { codec: String(st.codec).slice(0, 20) } : {}),
         ...(st?.width ? { width: st.width } : {}),
         ...(st?.height ? { height: st.height } : {}),
+        ...(audio ? { audio } : {}),
+        ...(st?.audioCodec ? { audioCodec: String(st.audioCodec).slice(0, 20) } : {}),
       };
     });
   }
@@ -805,11 +809,14 @@ class CameraAgent extends EventEmitter {
     this.emitStatus();
   }
 
-  async startOffset(file) {
-    if (this.startCache.has(file)) return this.startCache.get(file);
-    const value = await ff.probeStart(this.tools, file);
-    if (this.startCache.size > 5000) this.startCache.clear();
-    this.startCache.set(file, value);
+  /** Bo'lak fayli: boshlang'ich vaqt belgisi, tasvir boshi, ovoz yo'lagi bormi */
+  async segmentInfo(file) {
+    const cached = this.segCache.get(file);
+    if (cached) return cached;
+    const value = await ff.probeSegment(this.tools, file);
+    if (this.segCache.size > 5000) this.segCache.clear();
+    // Aniqlab bo'lmagan natija (vaqtinchalik xato) keshlanmaydi — keyingi safar qayta so'raladi
+    if (typeof value.audio === 'boolean') this.segCache.set(file, value);
     return value;
   }
 
@@ -830,7 +837,12 @@ class CameraAgent extends EventEmitter {
       this.markLost(rec.id);
       return 'lost';
     }
-    for (const piece of pieces) piece.tsStart = await this.startOffset(piece.file);
+    for (const piece of pieces) {
+      const info = await this.segmentInfo(piece.file);
+      piece.tsStart = info.start;
+      piece.videoStart = info.videoStart;
+      piece.audio = info.audio;
+    }
 
     await fsp.mkdir(this.workDir, { recursive: true });
     const created = [];
@@ -845,7 +857,9 @@ class CameraAgent extends EventEmitter {
         // Kamera bitreyti juda yuqori — qism chegaraga sig'adigan H.264 ga qayta siqiladi
         const smaller = file.replace(/\.mp4$/, '-h264.mp4');
         created.push(smaller);
-        const shrunk = await ff.shrinkPart(this.tools, file, smaller, info?.durationSec ?? part.durationSec, this.maxPartBytes);
+        const shrunk = await ff.shrinkPart(this.tools, file, smaller, info?.durationSec ?? part.durationSec, this.maxPartBytes, {
+          audio: info?.audio !== false,
+        });
         if (!shrunk.ok) throw new Error(`videoni kichraytirib bo'lmadi: ${shrunk.error}`);
         if (shrunk.sizeBytes > this.maxPartBytes) throw new Error('qism Telegram chegarasidan katta');
         file = smaller;
@@ -909,7 +923,8 @@ class CameraAgent extends EventEmitter {
         await handle.close();
       }
       await this.api('POST', `uploads/${encodeURIComponent(begin.uploadId)}/complete`, { timeoutMs: 60_000 });
-      this.log('info', `Video qismi yuklandi (bo'lak #${rec.id}, ${job.part + 1}-qism, ${(size / MB).toFixed(1)} MB)`);
+      const sound = info?.audio === true ? 'ovoz bilan' : info?.audio === false ? 'ovozsiz' : null;
+      this.log('info', `Video qismi yuklandi (bo'lak #${rec.id}, ${job.part + 1}-qism, ${(size / MB).toFixed(1)} MB${sound ? `, ${sound}` : ''})`);
       return 'uploaded';
     } finally {
       for (const file of created) await fsp.rm(file, { force: true }).catch(() => undefined);
@@ -1074,7 +1089,17 @@ class CameraAgent extends EventEmitter {
       ffmpeg: { ok: Boolean(this.tools?.ffmpeg), version: this.ffmpegVersion },
       disk: this.disk,
       storageDir: this.storageDir,
-      cameras: cameras.map((c) => ({ id: c.id, online: c.online, recording: c.recording, lastError: c.lastError ?? null, codec: c.codec ?? null, width: c.width ?? null, height: c.height ?? null })),
+      cameras: cameras.map((c) => ({
+        id: c.id,
+        online: c.online,
+        recording: c.recording,
+        lastError: c.lastError ?? null,
+        codec: c.codec ?? null,
+        width: c.width ?? null,
+        height: c.height ?? null,
+        audio: c.audio ?? null,
+        audioCodec: c.audioCodec ?? null,
+      })),
       clips: { recording, waiting, recorded },
       uploads: { queued: this.jobQueue.length, active: Boolean(this.jobActive), last: this.lastUpload },
     };
@@ -1090,9 +1115,9 @@ class CameraAgent extends EventEmitter {
   }
 }
 
-/** Yozuvchini qayta yaratishni talab qiladigan maydonlar */
+/** Yozuvchini qayta yaratishni talab qiladigan maydonlar (ovozni yoqish/o'chirish ham) */
 function cameraSignature(camera) {
-  return [camera.vendor, camera.host, camera.port, camera.channel, camera.stream, camera.username, camera.url, camera.passwordVersion ?? 0];
+  return [camera.vendor, camera.host, camera.port, camera.channel, camera.stream, camera.username, camera.url, camera.passwordVersion ?? 0, camera.audio !== false];
 }
 
 function splitHost(hostPort, defaultPort) {

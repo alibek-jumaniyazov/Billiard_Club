@@ -1,5 +1,5 @@
-import type { SessionVideo, SessionVideoClipState, SessionVideoState } from '../types';
-import type { DesktopCameraState } from '../offline/desktop';
+import type { CameraAudioState, SessionVideo, SessionVideoClipState, SessionVideoState } from '../types';
+import type { DesktopCamera, DesktopCameraState } from '../offline/desktop';
 
 /**
  * Kameralar (sinov rejimi) — sof yordamchilar: holat ranglari, hajm, kamera holati.
@@ -55,6 +55,41 @@ export const cameraLiveState = (state: Pick<DesktopCameraState, 'online' | 'reco
 
 /** H.265 (HEVC) — ba'zi telefonlarda Telegram videosi ochilmasligi mumkin */
 export const isHevc = (codec: string | null | undefined): boolean => /^(hevc|h265|h\.265)$/i.test(String(codec ?? ''));
+
+/** Kamera ovoz kodeki (ffmpeg nomi) -> odamga tushunarli; bridge/lib/cameras/ffmpeg.js bilan bir xil */
+export const audioCodecLabel = (codec: string | null | undefined): string => {
+  const c = String(codec ?? '').toLowerCase();
+  if (!c) return '';
+  if (c === 'pcm_mulaw') return 'G.711μ';
+  if (c === 'pcm_alaw') return 'G.711A';
+  if (c.startsWith('adpcm_g726')) return 'G.726';
+  if (c === 'g722' || c === 'adpcm_g722') return 'G.722';
+  if (c === 'g723_1') return 'G.723';
+  if (c === 'g729') return 'G.729';
+  if (c === 'aac') return 'AAC';
+  if (c === 'opus') return 'Opus';
+  if (c === 'mp2' || c === 'mp3') return c.toUpperCase();
+  if (c.startsWith('pcm_')) return 'PCM';
+  return c.toUpperCase().slice(0, 12);
+};
+
+const AUDIO_STATES: ReadonlySet<string> = new Set<CameraAudioState>(['on', 'none', 'off', 'failed']);
+
+/**
+ * Kamera ovoz holati ro'yxat uchun: yozuvchi xabari (yozib ko'rilgandan keyin), bo'lmasa
+ * sozlama — o'chirilgan bo'lsa «off». Noma'lum (hali yozilmagan / eski dastur) — null.
+ */
+export const cameraAudioState = (
+  reported: string | null | undefined,
+  enabled?: boolean,
+): CameraAudioState | null => {
+  if (enabled === false) return 'off';
+  return reported && AUDIO_STATES.has(reported) ? (reported as CameraAudioState) : null;
+};
+
+/** Desktopdagi kamera: sozlama + yozuvchi holati */
+export const desktopAudioState = (camera: Pick<DesktopCamera, 'audio' | 'state'>): CameraAudioState | null =>
+  cameraAudioState(camera.state?.audio, camera.audio);
 
 /** Yozuvchi xabar qiladigan ma'lum xato kodlari (qolganlari — matn sifatida) */
 const CLIP_ERRORS = new Set([

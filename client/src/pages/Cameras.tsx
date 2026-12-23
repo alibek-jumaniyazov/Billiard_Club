@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Alert, App, Button, Card, Popconfirm, Select, Skeleton, Space, Switch, Tag, Typography } from 'antd';
+import { Alert, App, Button, Card, Popconfirm, Select, Skeleton, Space, Switch, Tag, Tooltip, Typography } from 'antd';
 import {
   CameraOutlined,
   CheckCircleFilled,
@@ -8,14 +8,17 @@ import {
   DisconnectOutlined,
   DownloadOutlined,
   EditOutlined,
+  InfoCircleOutlined,
   FolderOpenOutlined,
   HddOutlined,
   LinkOutlined,
+  MutedOutlined,
   PlusOutlined,
   QrcodeOutlined,
   ReloadOutlined,
   SafetyCertificateOutlined,
   SendOutlined,
+  SoundOutlined,
   ThunderboltOutlined,
   VideoCameraOutlined,
   WarningFilled,
@@ -25,10 +28,13 @@ import { useTranslation } from 'react-i18next';
 import { camerasApi, errorMessage, tablesApi } from '../api';
 import { PageHeader, PageTransition } from '../components/ui';
 import { desktopCameras, isDesktop, type DesktopCamera, type DesktopCamerasStatus } from '../offline/desktop';
-import type { BilliardTable, CameraAgentCamera, CamerasOverview } from '../types';
+import type { BilliardTable, CameraAgentCamera, CameraAudioState, CamerasOverview } from '../types';
 import {
+  audioCodecLabel,
+  cameraAudioState,
   cameraHostLabel,
   cameraLiveState,
+  desktopAudioState,
   formatBytes,
   isHevc,
   RETENTION_OPTIONS,
@@ -67,10 +73,44 @@ interface CameraRowProps {
   live: CameraLiveState;
   codec?: string | null;
   error?: string | null;
+  /** Ovoz holati (null — hali ma'lum emas: kamera yozib ko'rilmagan yoki eski dastur) */
+  audio?: CameraAudioState | null;
+  audioCodec?: string | null;
   actions?: ReactNode;
 }
 
-const CameraRow = ({ name, vendorLabel, host, tableNames, live, codec, error, actions }: CameraRowProps) => {
+/** Ovoz holati: belgi, matn, rang va (kerak bo'lsa) nima qilish kerakligi */
+const AUDIO_LINE: Record<CameraAudioState, { key: string; hint?: string; tone: 'success' | 'secondary' | 'warning' }> = {
+  on: { key: 'cameras.audio_on', tone: 'success' },
+  none: { key: 'cameras.audio_none', hint: 'cameras.audio_noneHint', tone: 'secondary' },
+  off: { key: 'cameras.audio_off', tone: 'secondary' },
+  failed: { key: 'cameras.audio_failed', hint: 'cameras.audio_failedHint', tone: 'warning' },
+};
+
+const AudioLine = ({ state, codec }: { state: CameraAudioState; codec?: string | null }) => {
+  const { t } = useTranslation();
+  const line = AUDIO_LINE[state];
+  const label = state === 'on' || state === 'failed' ? audioCodecLabel(codec) : '';
+  return (
+    <div className={`cam-row__audio is-${state}`}>
+      <Text type={line.tone}>
+        {state === 'on' ? <SoundOutlined aria-hidden /> : state === 'failed' ? <WarningFilled aria-hidden /> : <MutedOutlined aria-hidden />}{' '}
+        {t(line.key)}
+        {label && <span className="cam-row__audio-codec"> · {label}</span>}
+        {/* Mikrofonsiz kameralar ko'p — izoh har qatorda emas, ⓘ ichida (sichqoncha, klaviatura; telefonda tegish — fokus) */}
+        {state === 'none' && line.hint && (
+          <Tooltip title={t(line.hint)} trigger={['hover', 'focus']}>
+            <InfoCircleOutlined className="cam-row__audio-info" tabIndex={0} role="button" aria-label={t(line.hint)} />
+          </Tooltip>
+        )}
+      </Text>
+      {/* Xato — nima qilish kerakligi darhol ko'rinadi */}
+      {state === 'failed' && line.hint && <Text type="secondary" className="cam-row__audio-hint">{t(line.hint)}</Text>}
+    </div>
+  );
+};
+
+const CameraRow = ({ name, vendorLabel, host, tableNames, live, codec, error, audio, audioCodec, actions }: CameraRowProps) => {
   const { t } = useTranslation();
   const tag = LIVE_TAG[live];
   return (
@@ -109,6 +149,7 @@ const CameraRow = ({ name, vendorLabel, host, tableNames, live, codec, error, ac
             {error}
           </Text>
         )}
+        {audio && <AudioLine state={audio} codec={audioCodec} />}
         {isHevc(codec) && (
           <Text type="warning" className="cam-row__error">
             <WarningFilled /> {t('cameras.hevcWarn')}
@@ -550,6 +591,8 @@ const Cameras = () => {
             live={cameraLiveState(camera.state)}
             codec={camera.state?.codec}
             error={camera.state?.lastError}
+            audio={desktopAudioState(camera)}
+            audioCodec={camera.state?.audioCodec}
             actions={
               <>
                 <Button
@@ -587,6 +630,8 @@ const Cameras = () => {
             live={agent?.online ? cameraLiveState(camera) : 'unknown'}
             codec={camera.codec}
             error={camera.lastError}
+            audio={cameraAudioState(camera.audio)}
+            audioCodec={camera.audioCodec}
           />
         ))}
       </ul>
@@ -764,6 +809,7 @@ const Cameras = () => {
           camera={editor.camera}
           preset={editor.preset ?? null}
           vendors={desktop.vendors}
+          audioSupported={desktop.audio === true}
           tables={tables}
           hub={hub}
           onClose={() => setEditor({ open: false, camera: null })}

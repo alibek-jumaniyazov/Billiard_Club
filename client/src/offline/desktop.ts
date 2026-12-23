@@ -10,6 +10,8 @@
  * global interfeysni har xil e'lon qilib, TS to'qnashuvi chiqarardi.
  */
 
+import type { CameraAudioState } from '../types';
+
 /** Avtomatik yangilanish holati (desktop/main.js dan keladi) */
 export type DesktopUpdateState =
   | 'idle'
@@ -174,6 +176,9 @@ export interface DesktopCameraState {
   codec: string | null;
   width: number | null;
   height: number | null;
+  /** Ovoz holati (1.5.1 dan; null — hali yozilmagan) */
+  audio?: CameraAudioState | null;
+  audioCodec?: string | null;
 }
 
 /** Shu kompyuterda saqlangan kamera — parolsiz (faqat «parol saqlangan» belgisi) */
@@ -188,6 +193,8 @@ export interface DesktopCamera {
   username: string;
   url: string;
   tableIds: number[];
+  /** Ovozni yozish (1.5.1 dan; eski dasturda maydon yo'q) */
+  audio?: boolean;
   hasPassword: boolean;
   state: DesktopCameraState | null;
 }
@@ -204,6 +211,8 @@ export interface DesktopCameraInput {
   username?: string;
   url?: string;
   tableIds: number[];
+  /** Ovozni yozish (1.5.1 dan; yuborilmasa — saqlangan tanlov o'zgarmaydi) */
+  audio?: boolean;
 }
 
 export interface DesktopCamerasStatus {
@@ -223,6 +232,8 @@ export interface DesktopCamerasStatus {
   };
   quotaGb: number;
   storageDir: string;
+  /** Kamera ovozini yozadi (1.5.1 dan) — «Ovozni yozish» sozlamasi shunda ko'rsatiladi */
+  audio?: boolean;
   agent: {
     connected: boolean;
     authFailed: boolean;
@@ -245,6 +256,8 @@ export interface DesktopCameraTestResult {
   codec: string | null;
   width: number | null;
   height: number | null;
+  /** Kamera oqimidagi ovoz kodeki (1.5.1 dan); null — ovoz yo'q */
+  audio?: string | null;
 }
 
 /* ---------------------------------------- Avtomatik ulash (tarmoqdan topish, 1.5.0 dan) */
@@ -360,6 +373,8 @@ export interface DesktopRtspCheck {
   codec: string | null;
   width: number | null;
   height: number | null;
+  /** Ovoz kodeki (1.5.1 dan); null — oqimda ovoz yo'q */
+  audio?: string | null;
 }
 
 export interface DesktopAddManyItem {

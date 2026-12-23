@@ -143,6 +143,23 @@ export class AgentCameraDto {
   @Min(0)
   @Max(20000)
   height?: number;
+
+  /**
+   * Ovoz: on — ovoz bilan yozilmoqda; none — kamera ovoz bermaydi; off — sozlamada
+   * o'chirilgan; failed — kamerada ovoz bor, lekin yozib bo'lmadi (video ovozsiz).
+   * Qat'iy ro'yxat emas — yangi yozuvchi boshqa qiymat yuborsa hisobot rad etilmaydi
+   * (servis noma'lum qiymatni null qiladi).
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(12)
+  audio?: string;
+
+  /** Kamera ovoz kodeki (ffmpeg nomi, masalan pcm_mulaw) */
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  audioCodec?: string;
 }
 
 export class AgentClipPartDto {

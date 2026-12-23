@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, App, Button, Drawer, Form, Input, InputNumber, Segmented, Select, Space, Typography } from 'antd';
-import { ApiOutlined, SaveOutlined } from '@ant-design/icons';
+import { Alert, App, Button, Drawer, Form, Input, InputNumber, Segmented, Select, Space, Switch, Typography } from 'antd';
+import { ApiOutlined, MutedOutlined, SaveOutlined, SoundOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import type {
   DesktopCamera,
@@ -10,7 +10,7 @@ import type {
   DesktopCameraTestResult,
 } from '../../offline/desktop';
 import type { BilliardTable } from '../../types';
-import { isHevc } from '../../utils/cameras';
+import { audioCodecLabel, isHevc } from '../../utils/cameras';
 
 const { Text } = Typography;
 
@@ -21,6 +21,8 @@ interface CameraEditorProps {
   /** Yangi kamera uchun tayyor qiymatlar (avtomatik qidiruvda topilgan qurilma) */
   preset?: { vendor: string; host: string } | null;
   vendors: DesktopCamerasStatus['vendors'];
+  /** Desktop dastur kamera ovozini yoza oladi (1.5.1 dan) */
+  audioSupported?: boolean;
   tables: BilliardTable[];
   hub: DesktopCamerasBridge;
   onClose: () => void;
@@ -38,6 +40,7 @@ interface FormValues {
   password?: string;
   url?: string;
   tableIds: number[];
+  audio: boolean;
 }
 
 const RTSP_VENDORS = new Set(['hikvision', 'dahua', 'uniview', 'reolink', 'tplink']);
@@ -47,7 +50,7 @@ const RTSP_VENDORS = new Set(['hikvision', 'dahua', 'uniview', 'reolink', 'tplin
  * uzatiladi va u yerda shifrlanadi; sahifa saqlangan parolni hech qachon ko'rmaydi.
  * «Ulanishni sinash» — kameradan bitta kadr: to'g'ri kamera va to'g'ri stol ekanini ko'rish uchun.
  */
-const CameraEditor = ({ open, camera, preset = null, vendors, tables, hub, onClose, onSaved }: CameraEditorProps) => {
+const CameraEditor = ({ open, camera, preset = null, vendors, audioSupported = false, tables, hub, onClose, onSaved }: CameraEditorProps) => {
   const { t } = useTranslation();
   const { message } = App.useApp();
   const [form] = Form.useForm<FormValues>();
@@ -80,6 +83,7 @@ const CameraEditor = ({ open, camera, preset = null, vendors, tables, hub, onClo
             password: '',
             url: camera.url,
             tableIds: camera.tableIds,
+            audio: camera.audio !== false,
           }
         : {
             vendor: preset?.vendor ?? 'hikvision',
@@ -92,6 +96,7 @@ const CameraEditor = ({ open, camera, preset = null, vendors, tables, hub, onClo
             password: '',
             url: '',
             tableIds: [],
+            audio: true,
           },
     [camera, preset, vendors],
   );
@@ -118,6 +123,8 @@ const CameraEditor = ({ open, camera, preset = null, vendors, tables, hub, onClo
     username: values.username?.trim() ?? '',
     url: values.url?.trim() ?? '',
     tableIds: values.tableIds ?? [],
+    // Eski desktop dastur ovozni bilmaydi — maydon yuborilmaydi
+    ...(audioSupported ? { audio: values.audio !== false } : {}),
   });
 
   /** Bo'sh parol: saqlangan bo'lsa — o'zgartirmaslik (null), bo'lmasa — parolsiz kamera */
@@ -265,6 +272,12 @@ const CameraEditor = ({ open, camera, preset = null, vendors, tables, hub, onClo
             options={tables.map((table) => ({ value: table.id, label: table.name }))}
           />
         </Form.Item>
+
+        {audioSupported && (
+          <Form.Item name="audio" label={t('cameras.audioField')} valuePropName="checked" extra={t('cameras.audioHint')}>
+            <Switch checkedChildren={<SoundOutlined />} unCheckedChildren={<MutedOutlined />} aria-label={t('cameras.audioField')} />
+          </Form.Item>
+        )}
       </Form>
 
       {test && (
@@ -276,9 +289,20 @@ const CameraEditor = ({ open, camera, preset = null, vendors, tables, hub, onClo
                 showIcon
                 message={t('cameras.testOk')}
                 description={
-                  test.width && test.height ? `${test.width}×${test.height}${test.codec ? ` · ${test.codec.toUpperCase()}` : ''}` : undefined
+                  [
+                    test.width && test.height ? `${test.width}×${test.height}${test.codec ? ` · ${test.codec.toUpperCase()}` : ''}` : null,
+                    // Ovoz (1.5.1 dan): kamera oqimida bormi — «Video&Audio» yoqilganini shu yerda ko'rish mumkin
+                    test.audio !== undefined
+                      ? test.audio
+                        ? t('cameras.testAudio', { codec: audioCodecLabel(test.audio) })
+                        : t('cameras.testNoAudio')
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ') || undefined
                 }
               />
+              {test.audio === null && audioSupported && <Alert type="info" showIcon message={t('cameras.audio_noneHint')} />}
               {test.jpeg && <img className="cam-test__frame" src={`data:image/jpeg;base64,${test.jpeg}`} alt={t('cameras.testOk')} />}
               {isHevc(test.codec) && <Alert type="warning" showIcon message={t('cameras.hevcWarn')} />}
             </>

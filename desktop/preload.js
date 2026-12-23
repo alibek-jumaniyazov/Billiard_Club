@@ -47,6 +47,8 @@ const cleanCamera = (camera) => {
     username: text(c.username, 64),
     url: text(c.url, 500),
     tableIds: Array.isArray(c.tableIds) ? c.tableIds.slice(0, 32).map(Number).filter(Number.isInteger) : [],
+    // Ovoz yozish: faqat aniq true/false (yo'q bo'lsa — saqlangan tanlov o'zgarmaydi)
+    ...(typeof c.audio === 'boolean' ? { audio: c.audio } : {}),
   };
 };
 

@@ -28,8 +28,15 @@ export interface CameraAgentStatus {
     codec?: string | null;
     width?: number | null;
     height?: number | null;
+    /** Ovoz holati (desktop 1.5.1 dan; eski yozuvchida yo'q) */
+    audio?: CameraAudioState | null;
+    audioCodec?: string | null;
   }>;
 }
+
+/** on — ovoz bilan; none — kamerada ovoz yo'q; off — o'chirilgan; failed — yozib bo'lmadi */
+export type CameraAudioState = 'on' | 'none' | 'off' | 'failed';
+export const CAMERA_AUDIO_STATES: ReadonlySet<string> = new Set<CameraAudioState>(['on', 'none', 'off', 'failed']);
 
 /**
  * KLUBNING VIDEO YOZUVCHISI — klub kompyuteridagi desktop dastur (kassa yoki alohida

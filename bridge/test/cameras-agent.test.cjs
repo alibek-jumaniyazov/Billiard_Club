@@ -5,7 +5,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { CameraAgent, findFfmpeg, ffmpegVersion, normalizeCamera } = require('../lib/cameras');
-const { probe } = require('../lib/cameras/ffmpeg');
+const { probe, probeSegment, keyframeAtOrBefore, buildPart, run } = require('../lib/cameras/ffmpeg');
 
 /**
  * KAMERA AGENTI — HAQIQIY FFmpeg bilan to'liq oqim (soxta server):
@@ -164,6 +164,11 @@ test('kamera agenti: yozish -> qismlar -> bo‘laklab yuklash -> tozalash (haqiq
     bump();
     await waitFor(() => reportedClip(state, 1, 'recording'), 30_000, 'yozilmoqda');
     assert.equal(agent.status().cameras.find((c) => c.id === 'cam_test').recording, true);
+    // Sinov kamerasida «mikrofon» bor — ovoz bilan yozilmoqda, serverga ham shunday xabar qilinadi
+    await waitFor(() => state.reports.some((r) => r.cameras?.some((c) => c.id === 'cam_test' && c.audio === 'on')), 10_000, 'ovoz holati');
+    const reportedCam = state.reports.findLast((r) => r.cameras?.some((c) => c.id === 'cam_test' && c.audio === 'on')).cameras.find((c) => c.id === 'cam_test');
+    assert.ok(reportedCam.audioCodec, 'kamera ovoz kodeki xabar qilinadi');
+    assert.equal(agent.status().cameras.find((c) => c.id === 'cam_test').audio, 'on');
 
     // Idle Hikvision kamera: port yopiq — «ulanmagan», parol hech qayerda yo'q
     await agent.probeIdleCameras();
@@ -203,10 +208,16 @@ test('kamera agenti: yozish -> qismlar -> bo‘laklab yuklash -> tozalash (haqiq
     if (info) {
       assert.equal(info.codec, 'h264');
       assert.equal(info.width, 640);
+      // Mijozga borgan videoda ovoz bor: AAC, 48 kHz, mono
+      assert.equal(info.audio, true, 'videoda ovoz yo‘lagi bor');
+      assert.equal(info.audioCodec, 'aac');
+      assert.equal(info.audioRate, 48000);
+      assert.equal(info.audioChannels, 1);
       assert.ok(Math.abs(info.durationSec - recorded.parts[0].durationSec) < 3, `davomiylik ${info.durationSec} ~ ${recorded.parts[0].durationSec}`);
       assert.equal(upload.meta.width, 640);
     }
     assert.equal(upload.buffer.subarray(4, 8).toString('latin1'), 'ftyp', 'MP4 fayl');
+    assert.ok(logs.some((l) => l.includes('Video qismi yuklandi') && l.includes('ovoz bilan')), 'logda — ovoz bilan');
     state.jobs = [];
     bump();
     assert.deepEqual(fs.readdirSync(path.join(storageDir, 'work')), [], 'vaqtinchalik fayl qolmadi');
@@ -243,5 +254,61 @@ test('kamera agenti: yozish -> qismlar -> bo‘laklab yuklash -> tozalash (haqiq
     await agent.stop();
     await new Promise((resolve) => server.close(resolve));
     fs.rmSync(storageDir, { recursive: true, force: true });
+  }
+});
+
+test('qism kadrlar guruhi o‘rtasidan boshlansa: kalit kadrdan — boshida qora ekran yo‘q, tasvir va ovoz birga (haqiqiy FFmpeg)', { skip: !tools && 'FFmpeg topilmadi', timeout: 90_000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cam-key-'));
+  try {
+    // Yozuvchi kabi: 4 s lik bo'laklar, kalit kadr har 1 s da (kameralarda odatda 1–4 s), ovoz bilan
+    const made = await run(tools.ffmpeg, [
+      '-hide_banner', '-loglevel', 'error', '-y',
+      '-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=25', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=8000',
+      '-t', '8', '-map', '0:v', '-map', '1:a',
+      '-c:v', 'libx264', '-preset', 'ultrafast', '-g', '25', '-keyint_min', '25', '-sc_threshold', '0', '-bf', '0',
+      '-c:a', 'aac', '-ar', '48000', '-ac', '1',
+      '-f', 'segment', '-segment_time', '4', '-reset_timestamps', '1', '-segment_format', 'mpegts', path.join(dir, 'seg-%d.ts'),
+    ], { timeoutMs: 60_000 });
+    assert.equal(made.code, 0, made.stderr);
+    const seg0 = path.join(dir, 'seg-0.ts');
+    const seg1 = path.join(dir, 'seg-1.ts');
+
+    // Kalit kadr qidiruvi: ffprobe bilan ham, ffprobe yo'q bo'lsa ffmpeg ning o'zi bilan ham bir xil
+    const first = await probeSegment(tools, seg0);
+    for (const t of [tools, { ffmpeg: tools.ffmpeg, ffprobe: null }]) {
+      const key = await keyframeAtOrBefore(t, seg0, first.videoStart + 1.5);
+      assert.ok(key != null && Math.abs(key - (first.videoStart + 1)) < 0.05, `kalit kadr ~1 s da (${key})`);
+      const exact = await keyframeAtOrBefore(t, seg0, first.videoStart + 2);
+      assert.ok(Math.abs(exact - (first.videoStart + 2)) < 0.05, `aynan kalit kadrda — o'zi (${exact})`);
+    }
+
+    // O'yin 1,5 s da boshlangan: qism 1 s dagi kalit kadrdan (yarim soniya oldinroqdan) boshlanadi
+    const T = 1_000_000;
+    const pieces = [
+      { file: seg0, segStart: T, segEnd: T + 4000, from: T + 1500, to: T + 4000 },
+      { file: seg1, segStart: T + 4000, segEnd: T + 8000, from: T + 4000, to: T + 8000 },
+    ];
+    for (const p of pieces) {
+      const info = await probeSegment(tools, p.file);
+      Object.assign(p, { tsStart: info.start, videoStart: info.videoStart, audio: info.audio });
+    }
+    const out = path.join(dir, 'part.mp4');
+    const built = await buildPart(tools, pieces, out, { codec: 'h264' });
+    assert.equal(built.ok, true, built.error);
+    assert.equal(built.audio, true);
+    const info = await probe(tools, out);
+    assert.equal(info.audio, true);
+    assert.ok(Math.abs(info.durationSec - 7) < 0.2, `davomiylik ~7 s (${info.durationSec})`);
+    if (tools.ffprobe) {
+      const res = await run(tools.ffprobe, ['-v', 'error', '-show_entries', 'stream=codec_type,start_time', '-of', 'json', out], { stdout: true });
+      const starts = Object.fromEntries(JSON.parse(res.stdout.toString('utf8')).streams.map((s) => [s.codec_type, Number(s.start_time)]));
+      // Kalit kadrga tekislanmasa tasvir keyingi kalit kadrdan (0,5 s) boshlanardi — ovoz bilan qora ekran.
+      // Endi farq bitta ovoz paketicha (~0,1 s, ko'zga sezilmaydi)
+      assert.ok(starts.video <= 0.2, `tasvir boshidan (${starts.video} s) — qora ekran yo'q`);
+      assert.ok(starts.audio <= 0.2, `ovoz boshidan (${starts.audio} s)`);
+      assert.ok(Math.abs(starts.video - starts.audio) <= 0.2, 'tasvir va ovoz birga boshlanadi');
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -66,7 +66,7 @@ function setup() {
     },
     snapshot: async (tools, camera, password, opts) => {
       calls.snapshot.push({ camera, password, opts });
-      return { ok: true, jpeg: 'QUJD', codec: 'h264', width: 640, height: 360 };
+      return { ok: true, jpeg: 'QUJD', codec: 'h264', width: 640, height: 360, audio: 'pcm_mulaw' };
     },
   };
   const fakeElectron = {
@@ -173,7 +173,7 @@ test('preview va verify-rtsp: sessiya paroli ishlatiladi, begona sessiya va kana
     assert.equal(rtspUrl(snap.camera, 'P'), 'rtsp://admin:P@192.168.1.64:10554/Streaming/Channels/202');
 
     const v = await s.call('verify-rtsp', { session, channel: 1, stream: 'main' });
-    assert.deepEqual(v, { ok: true, error: null, code: null, codec: 'h264', width: 640, height: 360 });
+    assert.deepEqual(v, { ok: true, error: null, code: null, codec: 'h264', width: 640, height: 360, audio: 'pcm_mulaw' });
     assert.equal(rtspUrl(s.calls.snapshot.at(-1).camera, 'P'), 'rtsp://admin:P@192.168.1.64:10554/Streaming/Channels/101');
 
     await assert.rejects(s.call('preview', { session: 'f'.repeat(24), channel: 1 }), /muddati tugadi/);
@@ -230,6 +230,44 @@ test('add-many: bir nechta kamera bir yo‘la, stollarga biriktiriladi; qayta qo
     assert.equal(after.length, 2);
     assert.equal(after[1].id, saved[1].id);
     assert.deepEqual(after.map((c) => c.tableIds), [[], [1, 2]], 'stol boshqa kameradan olinadi — har stolga bitta kamera');
+  } finally {
+    s.cleanup();
+  }
+});
+
+test('ovoz: sukut bo‘yicha yoqilgan, tanlov saqlanadi (eski sahifa va qayta qo‘shishda ham), sinov kodekni qaytaradi', async () => {
+  const s = setup();
+  try {
+    const { results } = await s.call('inspect', { targets: [{ host: '192.168.1.64' }], username: 'admin', password: 'Togri-Parol1' });
+    await s.call('add-many', { items: [{ session: results[0].session, channel: 1, name: 'Stol 1', stream: 'sub', tableIds: [1] }] });
+    let [saved] = s.config().cameras;
+    assert.equal(saved.audio, true, 'yangi kamera — ovoz bilan');
+
+    const base = { id: saved.id, name: 'Stol 1', vendor: 'hikvision', host: '192.168.1.64', port: 10554, channel: 1, stream: 'sub', username: 'admin', tableIds: [1] };
+    const off = await s.call('save', { camera: { ...base, audio: false } });
+    assert.equal(off.camera.audio, false);
+    assert.equal(s.config().cameras[0].audio, false);
+    assert.equal(s.config().cameras[0].passwordSealed, saved.passwordSealed, 'ovozni o‘chirish parolga tegmaydi');
+
+    // Sahifaning eski nusxasi «audio» yubormaydi — tanlov o'zgarmaydi
+    const legacy = await s.call('save', { camera: { ...base, name: 'Stol 1 (burchak)' } });
+    assert.equal(legacy.camera.audio, false);
+    assert.equal(s.config().cameras[0].audio, false);
+
+    // Ustadan qayta qo'shilsa ham avvalgi tanlov qoladi
+    const again = await s.call('inspect', { targets: [{ host: '192.168.1.64' }], username: 'admin', password: 'Togri-Parol1' });
+    await s.call('add-many', { items: [{ session: again.results[0].session, channel: 1, name: 'Stol 1', stream: 'sub', tableIds: [1] }] });
+    [saved] = s.config().cameras;
+    assert.equal(saved.audio, false);
+    assert.equal(s.config().cameras.length, 1);
+
+    const on = await s.call('save', { camera: { ...base, audio: true } });
+    assert.equal(on.camera.audio, true);
+    assert.equal(on.status.cameras[0].audio, true);
+
+    const tested = await s.call('test', { camera: base });
+    assert.equal(tested.ok, true);
+    assert.equal(tested.audio, 'pcm_mulaw', 'sinov natijasida ovoz kodeki');
   } finally {
     s.cleanup();
   }

@@ -5,8 +5,9 @@ const path = require('node:path');
 const os = require('node:os');
 const { rtspUrl, normalizeCamera, redactUrl, explainError, ffmpegMajorOf, inputArgs } = require('../lib/cameras/camera-url');
 const { parseSegmentName, listSegments, coverage, planParts, segmentsToDelete, summarize } = require('../lib/cameras/segments');
-const { findFfmpeg, parseStreamInfo, concatPath } = require('../lib/cameras/ffmpeg');
-const { recordArgs } = require('../lib/cameras/recorder');
+const { EventEmitter } = require('node:events');
+const { findFfmpeg, parseStreamInfo, parseInputStreams, audioCodecLabel, concatPath } = require('../lib/cameras/ffmpeg');
+const { recordArgs, CameraRecorder } = require('../lib/cameras/recorder');
 
 /**
  * KAMERA YOZUVCHISI — sof qismlar: kamera manzillari, bo'laklar hisob-kitobi.
@@ -65,17 +66,228 @@ test('parol logga tushmaydi, xatolar tushunarli', () => {
   assert.equal(concatPath("C:\\a b\\it's.ts"), "'C:/a b/it'\\''s.ts'");
 });
 
-test('yozish buyrug‘i: qayta siqmasdan, faqat video, 60 s lik TS bo‘laklar', () => {
+test('yozish buyrug‘i: tasvir qayta siqilmaydi, ovoz AAC ga, 60 s lik TS bo‘laklar', () => {
   const args = recordArgs(cam(), 'x', path.join('C:', 'rec', 'run-1'), { segmentSeconds: 60 });
   const at = (flag) => args[args.indexOf(flag) + 1];
-  assert.equal(at('-c'), 'copy');
-  assert.ok(args.includes('-an'));
+  assert.equal(at('-c:v'), 'copy');
+  assert.ok(!args.includes('-c'), 'umumiy «-c copy» yo‘q — ovoz alohida');
+  // Ovoz ixtiyoriy yo'lak: mikrofonsiz kamera ham avvalgidek yoziladi
+  const maps = args.flatMap((a, i) => (a === '-map' ? [args[i + 1]] : []));
+  assert.deepEqual(maps, ['0:v:0', '0:a:0?']);
+  assert.ok(!args.includes('-an'));
+  assert.equal(at('-c:a'), 'aac');
+  assert.equal(at('-ar'), '48000');
+  assert.equal(at('-ac'), '1');
+  assert.equal(at('-af'), 'aresample=async=1:first_pts=0');
+  assert.ok(args.includes('-sn') && args.includes('-dn'));
   assert.equal(at('-f'), 'segment');
   assert.equal(at('-segment_time'), '60');
   assert.equal(at('-muxdelay'), '0');
   assert.ok(args[args.length - 1].endsWith('%Y%m%d-%H%M%S.ts'));
+
+  // Sozlamada o'chirilgan yoki vaqtincha bloklangan — ovozsiz
+  for (const silent of [recordArgs(cam({ audio: false }), 'x', 'run'), recordArgs(cam(), 'x', 'run', { audio: false })]) {
+    assert.ok(silent.includes('-an'));
+    assert.ok(!silent.includes('-c:a') && !silent.includes('0:a:0?') && !silent.includes('-af'));
+  }
+
   const testArgs = recordArgs(cam({ vendor: 'test' }), '', 'run');
   assert.equal(testArgs[testArgs.indexOf('-c:v') + 1], 'libx264');
+  assert.match(testArgs[testArgs.indexOf('-i') + 1], /\[out0\];aevalsrc=.*\[out1\]$/, 'sinov kamerasida ovoz ham bor');
+});
+
+test('kamera ovozi: sozlama, oqimlarni tanish, kodek nomi', () => {
+  assert.equal(cam().audio, true, 'sukut bo‘yicha yoqilgan');
+  assert.equal(cam({ audio: false }).audio, false);
+  assert.equal(cam({ audio: undefined }).audio, true, 'eski sozlama — yoqilgan');
+
+  const head = [
+    "Input #0, rtsp, from 'rtsp://admin:***@192.168.1.64:554/Streaming/Channels/102':",
+    '  Metadata:',
+    '    title           : Media Presentation',
+    '  Duration: N/A, start: 0.000000, bitrate: N/A',
+    '  Stream #0:0: Video: h264 (Main), yuvj420p(pc, bt709, progressive), 640x360, 25 fps, 25 tbr, 90k tbn',
+    '  Stream #0:1: Audio: pcm_mulaw, 8000 Hz, mono, s16, 64 kb/s',
+  ].join('\r\n');
+  assert.equal(parseInputStreams(head), null, 'ro‘yxat hali tugamagan');
+  const full = `${head}\r\nStream mapping:\r\n  Stream #0:0 -> #0:0 (copy)\r\n  Stream #0:1 -> #0:1 (pcm_mulaw (native) -> aac (native))\r\nOutput #0, segment, to 'x.ts':\r\n  Stream #0:1: Audio: aac (LC), 48000 Hz, mono, fltp, 48 kb/s\r\n`;
+  assert.deepEqual(parseInputStreams(full), {
+    video: { codec: 'h264', width: 640, height: 360 },
+    audio: { codec: 'pcm_mulaw', sampleRate: 8000, channels: 1 },
+  });
+  // ffmpeg chiqishni sozlashda yiqilgan (Stream mapping yo'q) — tugagan matndan o'qiladi
+  const crashed = `${head}\n[aost#0:1 @ 0000] Unknown encoder 'x'\nError opening output files: Encoder not found\n`;
+  assert.equal(parseInputStreams(crashed), null);
+  assert.equal(parseInputStreams(crashed, { complete: true }).audio.codec, 'pcm_mulaw');
+  const videoOnly = "Input #0, rtsp, from 'x':\n  Stream #0:0: Video: hevc (Main), yuv420p(tv), 1920x1080, 25 fps\nStream mapping:\n";
+  assert.deepEqual(parseInputStreams(videoOnly), { video: { codec: 'hevc', width: 1920, height: 1080 }, audio: null });
+  const stereo = "Input #0, rtsp, from 'x':\n  Stream #0:1[0x101](und): Audio: aac (LC), 16000 Hz, stereo, fltp\nPress [q] to stop\n";
+  assert.deepEqual(parseInputStreams(stereo).audio, { codec: 'aac', sampleRate: 16000, channels: 2 });
+  assert.equal(parseInputStreams('Connection refused', { complete: true }), null, 'ulanib bo‘lmadi — kirish yo‘q');
+
+  assert.equal(audioCodecLabel('pcm_mulaw'), 'G.711μ');
+  assert.equal(audioCodecLabel('pcm_alaw'), 'G.711A');
+  assert.equal(audioCodecLabel('adpcm_g726le'), 'G.726');
+  assert.equal(audioCodecLabel('aac'), 'AAC');
+  assert.equal(audioCodecLabel(null), '');
+});
+
+/** Soxta ffmpeg jarayoni: stderr ga matn yozadi, «o'ldirilsa» yopiladi */
+function fakeFfmpeg() {
+  const spawns = [];
+  const spawnProcess = (bin, args) => {
+    const child = new EventEmitter();
+    child.pid = 1000 + spawns.length;
+    child.stderr = new EventEmitter();
+    child.stdin = Object.assign(new EventEmitter(), { write: () => {}, end: () => {} });
+    child.killed = false;
+    child.kill = () => {
+      if (child.killed) return;
+      child.killed = true;
+      setImmediate(() => child.emit('close', null));
+    };
+    child.say = (text) => child.stderr.emit('data', Buffer.from(text));
+    child.exit = (code) => setImmediate(() => child.emit('close', code));
+    spawns.push({ args, child });
+    return child;
+  };
+  return { spawns, spawnProcess };
+}
+
+const INPUT_AUDIO = "Input #0, rtsp, from 'rtsp://cam':\n  Stream #0:0: Video: h264 (Main), yuvj420p, 1280x720, 25 fps\n  Stream #0:1: Audio: pcm_alaw, 8000 Hz, mono, s16, 64 kb/s\n";
+const INPUT_VIDEO = "Input #0, rtsp, from 'rtsp://cam':\n  Stream #0:0: Video: h264 (Main), yuvj420p, 1280x720, 25 fps\n";
+const MAPPING = 'Stream mapping:\n  Stream #0:0 -> #0:0 (copy)\nPress [q] to stop, [?] for help\n';
+const OPENED = "[segment @ 0000] Opening 'C:/rec/run-1/20261223-120000.ts' for writing\n";
+
+async function waitUntil(fn, ms = 4000) {
+  const until = Date.now() + ms;
+  while (!fn()) {
+    if (Date.now() > until) throw new Error('kutish tugadi');
+    await new Promise((r) => setTimeout(r, 10));
+  }
+}
+
+function makeRecorder(camera, extra = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rec-'));
+  const fake = fakeFfmpeg();
+  const logs = [];
+  const recorder = new CameraRecorder({
+    camera,
+    getPassword: () => 'x',
+    tools: { ffmpeg: 'ffmpeg' },
+    dir,
+    log: (level, msg) => logs.push(`${level}: ${msg}`),
+    spawnProcess: fake.spawnProcess,
+    audioInitMs: 60,
+    ...extra,
+  });
+  return { recorder, ...fake, logs, cleanup: () => { recorder.kill(); fs.rmSync(dir, { recursive: true, force: true }); } };
+}
+
+test('ovoz ishlamasa video yo‘qolmaydi: ovoz kelmasa / kodlovchi ochilmasa — ovozsiz qayta yoziladi', async () => {
+  // 1) Kamera ovozni e'lon qildi, lekin ovoz kelmayapti — ffmpeg bo'lak ochmay kutib qoladi
+  let t = makeRecorder(cam({ name: 'Stol 1' }));
+  try {
+    t.recorder.start();
+    t.spawns[0].child.say(INPUT_AUDIO + MAPPING);
+    await waitUntil(() => t.spawns.length === 2);
+    assert.ok(t.spawns[0].child.killed, 'osilgan ffmpeg to‘xtatildi');
+    assert.ok(!t.spawns[0].args.includes('-an'));
+    assert.ok(t.spawns[1].args.includes('-an'), 'ikkinchi urinish — ovozsiz');
+    t.spawns[1].child.say(INPUT_AUDIO + MAPPING + OPENED);
+    assert.equal(t.recorder.recording, true);
+    assert.equal(t.recorder.status().audio, 'failed');
+    assert.equal(t.recorder.status().audioCodec, 'pcm_alaw');
+    assert.equal(t.recorder.status().lastError, null, 'kamera xatosi emas');
+    assert.ok(t.logs.some((l) => /warn: .*ovozni yozib bo'lmadi \(G\.711A, ovoz kelmayapti\).*30 daqiqadan/.test(l)), t.logs.join('\n'));
+  } finally {
+    t.cleanup();
+  }
+
+  // 2) Ovoz kodlovchisi/dekoderi ochilmadi — ffmpeg «Stream mapping» siz darhol chiqdi
+  t = makeRecorder(cam({ name: 'Stol 2' }));
+  try {
+    t.recorder.start();
+    t.spawns[0].child.say(`${INPUT_AUDIO}[aost#0:1 @ 0] Unknown encoder 'aac'\nError opening output files: Encoder not found\n`);
+    t.spawns[0].child.exit(8);
+    await waitUntil(() => t.spawns.length === 2);
+    assert.ok(t.spawns[1].args.includes('-an'));
+    assert.equal(t.recorder.status().audio, 'failed');
+    assert.equal(t.recorder.failures, 0, 'qayta ulanish kutishi oshmaydi');
+  } finally {
+    t.cleanup();
+  }
+
+  // 3) Tarmoq uzildi (bo'lak ochilmasdan) — ovoz aybdor EMAS: keyingi urinish ham ovoz bilan
+  t = makeRecorder(cam({ name: 'Stol 3' }));
+  try {
+    t.recorder.start();
+    t.spawns[0].child.say(`${INPUT_AUDIO}${MAPPING}[tcp @ 0] Connection reset by peer\nrtsp://cam: Connection reset by peer\n`);
+    t.spawns[0].child.exit(1);
+    await waitUntil(() => t.spawns.length === 2, 3000);
+    assert.ok(!t.spawns[1].args.includes('-an'));
+    assert.equal(t.recorder.audioFailures, 0);
+    assert.notEqual(t.recorder.status().audio, 'failed');
+  } finally {
+    t.cleanup();
+  }
+});
+
+test('ovoz holati: on / none / off; takror muvaffaqiyatsizlikda kutish uzayadi', async () => {
+  let now = 1_000_000;
+  let t = makeRecorder(cam({ name: 'Ovozli' }), { now: () => now });
+  try {
+    t.recorder.start();
+    t.spawns[0].child.say(INPUT_AUDIO + MAPPING + OPENED);
+    assert.equal(t.recorder.status().audio, 'on');
+    assert.deepEqual([t.recorder.status().codec, t.recorder.status().width], ['h264', 1280]);
+  } finally {
+    t.cleanup();
+  }
+
+  t = makeRecorder(cam({ name: 'Mikrofonsiz' }));
+  try {
+    t.recorder.start();
+    t.spawns[0].child.say(INPUT_VIDEO + MAPPING + OPENED);
+    assert.equal(t.recorder.status().audio, 'none');
+    assert.equal(t.recorder.status().audioCodec, null);
+  } finally {
+    t.cleanup();
+  }
+
+  t = makeRecorder(cam({ name: 'O‘chirilgan', audio: false }));
+  try {
+    assert.equal(t.recorder.status().audio, 'off');
+    t.recorder.start();
+    assert.ok(t.spawns[0].args.includes('-an'));
+    t.spawns[0].child.say(INPUT_AUDIO + MAPPING + OPENED);
+    assert.equal(t.recorder.status().audio, 'off');
+  } finally {
+    t.cleanup();
+  }
+
+  // Buzuq ovozli kamera: 30 daq -> 2 soat; muvaffaqiyatdan keyin hisob nolga qaytadi
+  now = 5_000_000;
+  t = makeRecorder(cam({ name: 'Buzuq' }), { now: () => now });
+  try {
+    const block = () => {
+      t.recorder.run = { audio: true, inputAt: now, inputAudio: { codec: 'pcm_alaw' }, opened: false };
+      t.recorder.blockAudio('sinov');
+      return t.recorder.audioBlockedUntil - now;
+    };
+    assert.equal(block(), 30 * 60_000);
+    assert.equal(t.recorder.audioWanted(), false);
+    now += 30 * 60_000;
+    assert.equal(t.recorder.audioWanted(), true, '30 daqiqadan keyin qayta sinaladi');
+    assert.equal(block(), 2 * 3600_000);
+    assert.ok(t.logs.at(-1).includes('2 soatdan keyin'), t.logs.at(-1));
+    t.recorder.run = { audio: true, inputAt: now, inputAudio: { codec: 'pcm_alaw' }, opened: false };
+    t.recorder.onFirstSegment();
+    assert.equal(t.recorder.audioFailures, 0);
+    assert.equal(t.recorder.status().audio, 'on');
+  } finally {
+    t.cleanup();
+  }
 });
 
 function makeSegments(t0) {

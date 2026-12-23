@@ -141,7 +141,7 @@ async function connectAgent(f, tableIds) {
     ffmpeg: { ok: true, version: '7.1' },
     cameras: [{
       id: 'cam1', name: 'Zal kamerasi', vendor: 'hikvision', host: 'rtsp://admin:Sirli$Parol@192.168.1.64:554',
-      tableIds, online: true, recording: false,
+      tableIds, online: true, recording: false, audio: 'on', audioCodec: 'pcm_mulaw',
     }],
   }, '10.0.0.5');
   agent = await f.cameras.requireAgent(token);
@@ -170,12 +170,22 @@ const lastText = (f, chatId) => sent(f, chatId).filter((c) => c.method === 'send
 test("kamerali stolda o'yin: kod, bo'laklar, bot, bo'laklab yuklash va file_id qayta ishlatilishi", { timeout: 30000 }, async () => {
   const f = await fixture();
   const [t1, t2, t3] = f.tables;
-  const { agent } = await connectAgent(f, [t1.id, t2.id, 999999]);
+  const { agent, token } = await connectAgent(f, [t1.id, t2.id, 999999]);
 
   // Begona stol qabul qilinmaydi, manzildagi login/parol serverga tushmaydi
   assert.deepEqual(agent.tableIds, [t1.id, t2.id]);
   assert.equal(agent.status.cameras[0].host, '192.168.1.64:554');
   assert.ok(!JSON.stringify(agent.status).includes('Parol'));
+  // Kamera ovozi holati saqlanadi; noma'lum qiymat — null (yangi yozuvchi hisoboti rad etilmaydi)
+  assert.deepEqual([agent.status.cameras[0].audio, agent.status.cameras[0].audioCodec], ['on', 'pcm_mulaw']);
+  const cam1 = agent.status.cameras[0];
+  await f.cameras.agentReport(agent, {
+    agentVersion: '1.6.0-test',
+    cameras: [{ id: cam1.id, name: cam1.name, vendor: cam1.vendor, host: cam1.host, tableIds: [t1.id, t2.id], online: true, recording: false, audio: 'kelajak' }],
+  }, '10.0.0.5');
+  const reread = await f.cameras.requireAgent(token);
+  assert.deepEqual([reread.status.cameras[0].audio, reread.status.cameras[0].audioCodec], [null, null]);
+  assert.deepEqual(reread.tableIds, [t1.id, t2.id]);
 
   // Kamerasiz stol — video yo'q
   const plain = await f.sessions.start(f.club.id, f.user, { tableId: t3.id });

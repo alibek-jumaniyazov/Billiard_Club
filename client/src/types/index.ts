@@ -1073,7 +1073,14 @@ export interface CameraAgentCamera {
   codec?: string | null;
   width?: number | null;
   height?: number | null;
+  /** Ovoz holati (desktop 1.5.1 dan) */
+  audio?: CameraAudioState | null;
+  /** Kamera ovoz kodeki (ffmpeg nomi, masalan pcm_mulaw) */
+  audioCodec?: string | null;
 }
+
+/** on — ovoz bilan yozilmoqda; none — kamera ovoz bermaydi; off — o'chirilgan; failed — yozib bo'lmadi */
+export type CameraAudioState = 'on' | 'none' | 'off' | 'failed';
 
 export interface CameraAgentInfo {
   connected: boolean;

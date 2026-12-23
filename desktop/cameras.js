@@ -80,6 +80,8 @@ const publicCamera = (camera) => ({
   username: camera.username,
   url: camera.url,
   tableIds: camera.tableIds,
+  // Ovoz yozish (eski sozlamada maydon yo'q — yoqilgan hisoblanadi)
+  audio: camera.audio !== false,
   hasPassword: typeof camera.passwordSealed === 'string' && camera.passwordSealed.length > 0,
 });
 
@@ -331,6 +333,8 @@ function initCameras({ appUrl, getWindow, isTrusted, onEnabledChange }) {
       },
       quotaGb: quotaGb(),
       storageDir,
+      // Kamera ovozini yozadi (1.5.1 dan) — sahifa «Ovozni yozish» sozlamasini shunda ko'rsatadi
+      audio: Boolean(engine),
       agent: agent ? { ...status, cameras: undefined } : null,
       cameras: cameraList().map((c) => ({ ...publicCamera(c), state: byId.get(c.id) ?? null })),
       vendors: engine ? engine.VENDOR_IDS.map((id) => ({ id, label: engine.VENDORS[id].label, port: engine.VENDORS[id].port })) : [],
@@ -378,7 +382,13 @@ function initCameras({ appUrl, getWindow, isTrusted, onEnabledChange }) {
 
   ipcMain.handle('billiardclub:cameras:save', guard(async ({ camera, password }) => {
     if (!engine) throw new Error(engineError || 'kamera dvigateli yuklanmadi');
-    const checked = engine.normalizeCamera(camera);
+    const input = camera && typeof camera === 'object' ? { ...camera } : {};
+    // Sahifaning eski nusxasi «audio» yubormaydi — saqlangan tanlov o'zgarmasin
+    if (typeof input.audio !== 'boolean') {
+      const saved = typeof input.id === 'string' ? cameraList().find((c) => c.id === input.id) : null;
+      input.audio = saved ? saved.audio !== false : true;
+    }
+    const checked = engine.normalizeCamera(input);
     if (checked.error) throw new Error(checked.error);
     if (typeof password === 'string' && password && !canEncrypt()) {
       throw new Error('Windows shifrlash xizmati mavjud emas — parolni xavfsiz saqlab bo‘lmaydi');
@@ -417,7 +427,16 @@ function initCameras({ appUrl, getWindow, isTrusted, onEnabledChange }) {
     }
     const result = await engine.snapshot(tools, checked.camera, secret, { ffmpegMajor: engine.ffmpegMajorOf(ffmpegVersion) });
     if (!result.ok) log('warn', `Kamera sinovi (${checked.camera.vendor} ${checked.camera.host}): ${result.error}`);
-    return { ok: result.ok, error: result.error ?? null, jpeg: result.jpeg ?? null, codec: result.codec ?? null, width: result.width ?? null, height: result.height ?? null };
+    return {
+      ok: result.ok,
+      error: result.error ?? null,
+      jpeg: result.jpeg ?? null,
+      codec: result.codec ?? null,
+      width: result.width ?? null,
+      height: result.height ?? null,
+      // Kamera oqimidagi ovoz kodeki (masalan pcm_mulaw); null — ovoz yo'q
+      audio: result.audio ?? null,
+    };
   }));
 
   /** FFmpeg faylini qo'lda tanlash — faqat tizim oynasi orqali */
@@ -688,13 +707,21 @@ function initCameras({ appUrl, getWindow, isTrusted, onEnabledChange }) {
     const session = sessionOf(sessionId);
     const ch = channelOf(session, channel);
     if (!tools) await detectTools();
-    if (!tools) return { ok: false, error: 'FFmpeg topilmadi', code: 'ffmpeg', codec: null, width: null, height: null };
+    if (!tools) return { ok: false, error: 'FFmpeg topilmadi', code: 'ffmpeg', codec: null, width: null, height: null, audio: null };
     if (verifying) throw new Error('tekshiruv davom etmoqda — kuting');
     verifying = true;
     try {
       const res = await engine.snapshot(tools, rtspCamera(session, ch, stream), session.password, { ffmpegMajor: engine.ffmpegMajorOf(ffmpegVersion), timeoutMs: 15_000 });
       if (!res.ok) log('warn', `RTSP tekshiruvi ${session.host} kanal ${ch}: ${res.error}`);
-      return { ok: res.ok, error: res.ok ? null : res.error ?? null, code: res.ok ? null : 'rtsp', codec: res.codec ?? null, width: res.width ?? null, height: res.height ?? null };
+      return {
+        ok: res.ok,
+        error: res.ok ? null : res.error ?? null,
+        code: res.ok ? null : 'rtsp',
+        codec: res.codec ?? null,
+        width: res.width ?? null,
+        height: res.height ?? null,
+        audio: res.audio ?? null,
+      };
     } finally {
       verifying = false;
     }
@@ -740,6 +767,8 @@ function initCameras({ appUrl, getWindow, isTrusted, onEnabledChange }) {
         username: p.session.username,
         url: '',
         tableIds: p.tableIds,
+        // Qayta qo'shilsa — avvalgi ovoz tanlovi saqlanadi
+        audio: existing ? existing.audio !== false : true,
       });
       if (checked.error) throw new Error(`${p.name || `Kanal ${p.channel}`}: ${checked.error}`);
       cameras = upsertCamera(cameras, checked.camera, p.session.password, seal).cameras;

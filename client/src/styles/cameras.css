@@ -67,6 +67,15 @@
 .cam-row__tables { display: flex; flex-wrap: wrap; gap: 4px; }
 .cam-row__table { margin-inline-end: 0; font-size: 12px; }
 .cam-row__error { font-size: 12px; line-height: 1.4; }
+/* Ovoz holati: bir qator; «ovoz yo'q» izohi — ⓘ da, «yozib bo'lmadi» izohi — ostida */
+.cam-row__audio { display: flex; flex-direction: column; gap: 2px; font-size: 12px; line-height: 1.4; }
+.cam-row__audio .ant-typography { font-size: inherit; }
+.cam-row__audio .anticon { font-size: 13px; }
+.cam-row__audio-codec { opacity: .85; }
+.cam-row__audio-info { margin-inline-start: 6px; color: var(--text-tertiary); cursor: help; border-radius: 50%; }
+.cam-row__audio-info:hover { color: var(--text-secondary); }
+.cam-row__audio-info:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.cam-row__audio-hint { font-size: 12px; line-height: 1.4; }
 .cam-row__actions { display: flex; gap: 6px; flex: none; }
 .cam-rec-dot { position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: #e5484d; box-shadow: 0 0 0 2px var(--bg3); animation: cam-blink 1.6s ease-in-out infinite; }
 @keyframes cam-blink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
@@ -127,6 +136,16 @@
 .game-video__stage.is-playing { background: #000; }
 .game-video__stage--note { aspect-ratio: auto; }
 .game-video__media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+/* Element qismlar orasida almashmaydi (ovoz ruxsati saqlanadi) — tayyor bo'lmaganda shunchaki ko'rinmaydi */
+.game-video__media.is-hidden { visibility: hidden; }
+/* Brauzer ovozli ijroni to'sganda: yuqori o'rtada — iPhone (yuqori burchaklar) va boshqa brauzerlar
+   (pastki panel) boshqaruv tugmalarini to'smaydi */
+.game-video__unmute { position: absolute; top: 10px; left: 50%; z-index: 2; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 14px 6px 12px; border: 0; border-radius: 999px; background: rgba(8, 11, 15, .78); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22), 0 6px 18px rgba(0, 0, 0, .35); color: #fff; font: inherit; font-size: 13px; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer; transform: translateX(-50%); animation: game-video-unmute-in .24s ease-out both; }
+.game-video__unmute:hover { background: rgba(8, 11, 15, .92); }
+.game-video__unmute:focus-visible { outline: 2px solid #d4af62; outline-offset: 2px; }
+.game-video__unmute .anticon { font-size: 15px; }
+@keyframes game-video-unmute-in { from { opacity: 0; transform: translate(-50%, -4px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@media (prefers-reduced-motion: reduce) { .game-video__unmute { animation: none; } }
 .game-video__center,
 .game-video__poster { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px; text-align: center; }
 .game-video__stage--note .game-video__center { position: static; min-height: 112px; }

@@ -48,6 +48,11 @@ const HOST_RE = /^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:\.(?:[A-Za
 
 /** Sinov kamerasi tasviri (foydalanuvchi matni kirmaydi — faqat bizning grafik) */
 const TEST_SOURCE = 'testsrc2=size=640x360:rate=15';
+/**
+ * Sinov kamerasi «mikrofoni»: har soniya boshida qisqa past «chiq» (8 kHz — kamera
+ * mikrofoniday). Tasvir va ovoz bir vaqtda chiqadi — sinxronni ko'z bilan tekshirsa bo'ladi.
+ */
+const TEST_AUDIO = "aevalsrc='0.12*sin(2*PI*880*t)*lt(mod(t,1),0.08)':s=8000:c=mono";
 
 /**
  * Admin kiritgan kamerani tekshiradi va tozalaydi. Xato bo'lsa `error` (o'zbekcha).
@@ -63,6 +68,8 @@ function normalizeCamera(input) {
   const stream = raw.stream === 'main' ? 'main' : 'sub';
   const username = String(raw.username ?? '').slice(0, 64);
   const url = String(raw.url ?? '').trim();
+  // Ovoz: kamerada mikrofon bo'lsa yoziladi (sukut bo'yicha yoqilgan, faqat aniq «false» o'chiradi)
+  const audio = raw.audio !== false;
   const tableIds = Array.isArray(raw.tableIds)
     ? [...new Set(raw.tableIds.map(Number).filter((id) => Number.isInteger(id) && id > 0))].slice(0, 32)
     : [];
@@ -94,6 +101,7 @@ function normalizeCamera(input) {
       username,
       url: vendor === 'custom' ? url : '',
       tableIds,
+      audio,
     },
   };
 }
@@ -114,7 +122,8 @@ function safeHost(url) {
  */
 function inputArgs(camera, password, { ffmpegMajor = 7 } = {}) {
   if (camera.vendor === 'test') {
-    return ['-re', '-f', 'lavfi', '-i', TEST_SOURCE];
+    // Ikki chiqishli lavfi: [out0] — tasvir, [out1] — ovoz (haqiqiy kameradek)
+    return ['-re', '-f', 'lavfi', '-i', `${TEST_SOURCE}[out0];${TEST_AUDIO}[out1]`];
   }
   const url = rtspUrl(camera, password);
   return [
@@ -178,6 +187,7 @@ module.exports = {
   VENDORS,
   VENDOR_IDS,
   TEST_SOURCE,
+  TEST_AUDIO,
   normalizeCamera,
   inputArgs,
   ffmpegMajorOf,

@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { SessionVideo } from '../types';
 import {
   adjacentPart,
+  audioCodecLabel,
   botUsernameOf,
+  cameraAudioState,
   cameraHostLabel,
   cameraLiveState,
   clipErrorKey,
+  desktopAudioState,
   formatBytes,
   isHevc,
   partTimeRange,
@@ -139,5 +142,33 @@ describe('kameralar yordamchilari', () => {
     expect(vendorLabelOf('acme')).toBe('acme');
     expect(cameraHostLabel('test', 'test')).toBe('');
     expect(cameraHostLabel('hikvision', '192.168.1.64:554')).toBe('192.168.1.64:554');
+  });
+});
+
+describe('kamera ovozi', () => {
+  it('kodek nomi odamga tushunarli', () => {
+    expect(audioCodecLabel('pcm_mulaw')).toBe('G.711μ');
+    expect(audioCodecLabel('PCM_ALAW')).toBe('G.711A');
+    expect(audioCodecLabel('adpcm_g726le')).toBe('G.726');
+    expect(audioCodecLabel('aac')).toBe('AAC');
+    expect(audioCodecLabel('pcm_s16le')).toBe('PCM');
+    expect(audioCodecLabel(null)).toBe('');
+  });
+
+  it('holat: sozlamada o‘chirilgani ustun, noma’lum qiymat — null', () => {
+    expect(cameraAudioState('on')).toBe('on');
+    expect(cameraAudioState('failed', true)).toBe('failed');
+    expect(cameraAudioState('on', false)).toBe('off');
+    expect(cameraAudioState(null, false)).toBe('off');
+    expect(cameraAudioState('kelajak')).toBeNull();
+    expect(cameraAudioState(undefined)).toBeNull();
+    expect(desktopAudioState({ audio: true, state: null })).toBeNull();
+    expect(desktopAudioState({ audio: undefined, state: null })).toBeNull();
+    expect(
+      desktopAudioState({
+        audio: true,
+        state: { id: 'c', online: true, recording: true, lastError: null, codec: 'h264', width: 640, height: 360, audio: 'none' },
+      }),
+    ).toBe('none');
   });
 });

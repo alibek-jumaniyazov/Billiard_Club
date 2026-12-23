@@ -55,6 +55,9 @@ test('parol: saqlanadi, manzil o‘zgarsa o‘chadi, sahifaga chiqmaydi', () => 
   assert.equal(cameras.length, 1);
   const pub = publicCamera(camera);
   assert.equal(pub.hasPassword, true);
+  assert.equal(pub.audio, true, 'ovoz sukut bo‘yicha yoziladi');
+  assert.equal(publicCamera({ ...camera, audio: undefined }).audio, true, 'eski sozlama (maydonsiz) — ovoz yoqilgan');
+  assert.equal(publicCamera({ ...camera, audio: false }).audio, false);
   assert.ok(!JSON.stringify(pub).includes('Sirli'));
 
   // Faqat nomi o'zgardi — parol qoladi
@@ -96,6 +99,11 @@ test('preload: faqat ma’lum maydonlar o‘tadi, parol alohida', async () => {
   assert.deepEqual(Object.keys(payload.camera).sort(), ['channel', 'host', 'id', 'name', 'port', 'stream', 'tableIds', 'url', 'username', 'vendor']);
   assert.deepEqual(payload.camera.tableIds, [2, 3]);
   assert.equal(payload.password, 'parol');
+  // Ovoz: faqat aniq true/false o'tadi, boshqa qiymat — tashlanadi (saqlangan tanlov qoladi)
+  await desktopApi.cameras.save({ name: 'Stol 2', vendor: 'hikvision', host: '192.168.1.65', audio: false });
+  assert.equal(invoked.at(-1).payload.camera.audio, false);
+  await desktopApi.cameras.save({ name: 'Stol 2', vendor: 'hikvision', host: '192.168.1.65', audio: 'ha' });
+  assert.equal('audio' in invoked.at(-1).payload.camera, false);
   await desktopApi.cameras.test({ id: 'cam_x', name: 'Stol 2' });
   assert.equal(invoked.at(-1).payload.password, null, 'parol berilmasa — null (saqlangan parol faqat manzil o‘zgarmagan bo‘lsa)');
   await desktopApi.cameras.enable(12345);
