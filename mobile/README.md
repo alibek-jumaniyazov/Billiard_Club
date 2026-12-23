@@ -78,7 +78,8 @@ avtomatik hisoblanadi: `1.2.3` → `10203`).
 
 Ilova o'z versiyasini user-agent'ga yozadi (`BilliardClubAndroid/<versiya>`,
 `capacitor.config.ts`). Veb-ilova shu bo'yicha eski APK ni aniqlab, ilova ichida
-bir martalik "Yangilash" bannerini ko'rsatadi; APK tizim brauzerida yuklanadi
+bir martalik "Yangilash" bannerini ko'rsatadi (istalgan hisobda, tizimga kirmasdan
+ham — kirish sahifasida); APK tizim brauzerida yuklanadi
 (`MainActivity.java` — WebView fayllarni o'zi yuklamaydi). Imzo kaliti har doim
 bir xil bo'lishi SHART — aks holda yangi APK eski ustiga o'rnatilmaydi.
 

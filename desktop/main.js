@@ -513,28 +513,35 @@ if (dangerousSwitch) {
       getWindow: () => mainWindow,
       isTrusted: (event) => trustedSender(event, mainWindow, APP_ORIGIN),
       /**
-       * Yuborilmagan oflayn amal bo'lsa qayta ishga tushirishga RUXSAT
-       * BERILMAYDI. Amallar diskda saqlangan va yo'qolmaydi, lekin dastur
-       * qayta ochilib navbatni yuborguncha vaqt ketadi — kassir esa buni
-       * kutmagan bo'ladi. Foydalanuvchi ogohlantiriladi va o'zi hal qiladi.
+       * «Yangilash» bosildi: dastur yopilib, yangilanib, o'zi qayta ochiladi.
+       * Yuborilmagan oflayn amal bo'lsa — avval SO'RALADI. Amallar diskda
+       * saqlangan va yo'qolmaydi, lekin dastur qayta ochilib navbatni
+       * yuborguncha vaqt ketadi — kassir buni bilib qaror qilsin.
+       * Oyna asinxron: javob kutilayotganda kamera va chiroq ishlari to'xtamaydi.
        */
-      allowRestart: () => {
-        if (pendingActions <= 0) return true;
-        const response = dialog.showMessageBoxSync(mainWindow, {
-          type: 'warning',
-          buttons: ['Bekor qilish', 'Baribir yangilash'],
-          defaultId: 0,
-          cancelId: 0,
-          noLink: true,
-          title: 'Yuborilmagan amallar bor',
-          message: `${pendingActions} ta amal hali serverga yuborilmagan.`,
-          detail:
-            "Ular saqlangan va yo'qolmaydi, lekin yangilanish uchun dastur yopiladi va " +
-            'yuborish keyingi ochilishgacha kechikadi. Yangilanish dastur oddiy yopilganda ' +
-            "ham o'zi o'rnatiladi — shoshilish shart emas.",
-        });
-        if (response !== 1) return false;
-        // Yopish oynasi ikkinchi marta so'ramasin
+      confirmRestart: async () => {
+        if (pendingActions > 0) {
+          // Oyna yashirin (fon rejimi) bo'lsa — savol ko'rinsin
+          if (mainWindow && !mainWindow.isVisible()) showWindow();
+          const options = {
+            type: 'warning',
+            buttons: ['Bekor qilish', 'Baribir yangilash'],
+            defaultId: 0,
+            cancelId: 0,
+            noLink: true,
+            title: 'Yuborilmagan amallar bor',
+            message: `${pendingActions} ta amal hali serverga yuborilmagan.`,
+            detail:
+              "Ular saqlangan va yo'qolmaydi, lekin yangilanish uchun dastur yopiladi va " +
+              'yuborish dastur qayta ochilgach davom etadi. Yangilanish dastur oddiy yopilganda ' +
+              "ham o'zi o'rnatiladi — shoshilish shart emas.",
+          };
+          const { response } = mainWindow && !mainWindow.isDestroyed()
+            ? await dialog.showMessageBox(mainWindow, options)
+            : await dialog.showMessageBox(options);
+          if (response !== 1) return false;
+        }
+        // Yopish oynasi qayta so'ramasin: o'rnatgich ishga tushgach dastur albatta yopilishi kerak
         closeConfirmed = true;
         return true;
       },

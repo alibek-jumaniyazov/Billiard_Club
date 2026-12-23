@@ -255,9 +255,13 @@ Fayllar **o'z serveringizda** turadi — GitHub yoki boshqa tashqi xizmat ishlat
 ```
 
 Ishga tushgandan 20 soniya keyin va har 4 soatda tekshiriladi → yangi versiya fonda
-yuklab olinadi → `sha512` tekshiriladi → **dastur yopilganda o'rnatiladi**. Smena
-o'rtasida dastur o'zini qayta ishga tushirib yubormaydi; yuborilmagan oflayn amallar
-bo'lsa avval ogohlantiradi.
+yuklab olinadi → `sha512` tekshiriladi → ilovada «Yangi versiya tayyor» xabari chiqadi —
+**istalgan hisobda va tizimga kirmasdan ham**. **«Yangilash» bosilsa** dastur yopiladi,
+oynasiz o'rnatiladi va o'zi qayta ochiladi; bosilmasa — dastur yopilganda o'rnatiladi.
+Smena o'rtasida dastur o'zini so'ramasdan qayta ishga tushirmaydi; yuborilmagan oflayn
+amallar bo'lsa avval so'raydi. O'rnatish va yangilash joriy Windows foydalanuvchisi
+uchun — administrator paroli kerak emas. Tafsilot:
+**[desktop/README.md](desktop/README.md#avtomatik-yangilanish-oz-serveringizdan--github-ishlatilmaydi)**.
 
 Yangi versiya chiqarish: `desktop/package.json` dagi versiyani oshiring →
 `npm run dist:win` → superadmin panelidan yuklang → **Nashr etish**. Nashr etilmagan
@@ -292,7 +296,7 @@ telefon uchun o'rnatish qadamlari bilan chiqadi. GitHub Actions'da yig'ish:
 
 **Yangilanish.** APK o'z versiyasini user-agent'ga yozadi (`BilliardClubAndroid/1.1.0`);
 ilova ichida eski qobiq bo'lsa, `/download` dagi yangi APK bir martalik banner bilan taklif
-qilinadi (`NativeUpdateBanner`). Fayl yuklash tizim brauzeriga beriladi (`MainActivity`:
+qilinadi (`NativeUpdateBanner`, istalgan hisobda va kirish sahifasida ham). Fayl yuklash tizim brauzeriga beriladi (`MainActivity`:
 DownloadListener) — WebView'ning o'zi APK ni yuklamaydi. Windows dasturi esa o'zi yangilanadi:
 `latest.yml` → yuklab olish → sha512 tekshiruvi (1.2.0 → 1.3.0 kanali lokal sinovdan o'tgan).
 

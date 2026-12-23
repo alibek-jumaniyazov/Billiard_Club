@@ -33,8 +33,10 @@ Qobiq `https://billiardclub.uz` ni ochadi va shu holicha ko'rsatadi. Sabablari:
   `--user-data-dir`, `--load-extension` kabi parametr qo'shib ochilsa dastur xabar
   berib yopiladi (`security.js` → `DANGEROUS_SWITCHES`); `app.asar` o'zgartirilsa
   Electron uni ochmaydi (ASAR integrity fuse)
-- **Yangilanish dastur ichida** — yuklab bo'lingach yashil banner va "Hoziroq qayta
-  ishga tushirish" tugmasi; menyudan tekshirilganda natija xabari chiqadi
+- **Yangilanish dastur ichida, istalgan hisobda** — yangi versiya yuklanayotgani va
+  tayyorligi har qanday rolda, hatto tizimga kirmasdan (kirish sahifasida) ham ko'rinadi;
+  «Yangilash» bosilsa dastur yopiladi, oynasiz o'rnatiladi va o'zi qayta ochiladi;
+  menyudan tekshirilganda natija xabari chiqadi (pastga qarang)
 - **Chiroq markazi** (`lights.js`) — kassa kompyuteri relelarni o'zi boshqaradi, internet
   bo'lmasa ham (pastga qarang)
 
@@ -107,12 +109,42 @@ o'z serverida ishlasa yangilanishni ham o'sha serverdan oladi.
 
 **Oqim:** ishga tushgandan 20 soniya keyin va har 4 soatda tekshiriladi →
 yangi versiya bo'lsa fonda yuklab olinadi → `sha512` tekshiriladi →
-**dastur yopilganda o'rnatiladi**.
+ilovada «Yangi versiya … tayyor» xabari chiqadi → **«Yangilash» bosilsa** dastur
+yopiladi, o'rnatgich oynasiz (`/S`) ishlaydi va dastur **o'zi qayta ochiladi**
+(bir necha soniya). Bosilmasa — dastur yopilganda o'rnatiladi.
 
-Smena o'rtasida dastur o'zini qayta ishga tushirib yubormaydi — bu ataylab.
-Foydalanuvchi xohlasa ilovadagi `/download` sahifasidan yoki menyudagi
-*Dastur → Yangilanishni tekshirish* dan darhol o'rnatishi mumkin; agar
-yuborilmagan oflayn amallar bo'lsa dastur avval ogohlantiradi.
+Xabar **istalgan hisobda** (admin, kassir, operator) va **tizimga kirmasdan ham**
+ko'rinadi: ish joyida sarlavha ostida, kirish/obuna sahifalarida esa ekran burchagida
+(`client/src/components/ui/AppUpdates.tsx`). Yangilanishning o'zi hisobga bog'liq emas —
+feed ochiq (`/api/public/updates`), rol tekshiruvi yo'q.
+
+- Yuklanish paytida **«Yuklangach yangilash»** bosilsa — tayyor bo'lishi bilan o'zi
+  o'rnatiladi. Yuklanish uzoq davom etgan bo'lsa (yoki oyna qayta yuklangan bo'lsa)
+  avval 10 soniyalik sanoq chiqadi — «Bekor qilish» mumkin, kassir ish o'rtasida
+  bo'lishi mumkin.
+- Smena o'rtasida dastur o'zini **so'ramasdan** qayta ishga tushirmaydi — bu ataylab.
+  Yuborilmagan oflayn amallar bo'lsa, «Yangilash» bosilganda avval so'raladi.
+- Menyudagi *Dastur → Yangilanishni tekshirish* — natija xabari bilan; yangilanish
+  tayyor bo'lsa tugma darhol chiqadi.
+- O'rnatgich xato bersa — «Yangilab bo'lmadi» va «Qayta urinish» tugmasi.
+
+### Windows hisoblari va administrator ruxsati
+
+O'rnatgich dasturni **joriy Windows foydalanuvchisi uchun** o'rnatadi
+(`%LOCALAPPDATA%\Programs\Billiard Club`) — o'rnatish ham, yangilash ham administrator
+parolisiz, oddiy (cheklangan) Windows hisobida ham ishlaydi. «Kim uchun o'rnatish»
+sahifasi chiqmaydi (`build/installer.nsh` → `customInstallMode`).
+
+- Kompyuterda dastur avval **«barcha foydalanuvchilar uchun»** (Program Files)
+  o'rnatilgan bo'lsa, yangilanish o'sha o'rnatmani yangilaydi va Windows administrator
+  ruxsatini so'raydi — ilova buni xabarda oldindan aytadi (`needsAdmin`). Bunday
+  kompyuterda dasturni bir marta o'chirib, yangi o'rnatgich bilan qayta o'rnatsangiz
+  (yuborilmagan amallar yo'q paytda), keyingi yangilanishlar ruxsat so'ramaydi.
+- Yangilanishda papka va «Kim uchun» sahifalari o'tkazib yuboriladi, yakuniy sahifa
+  ham ko'rsatilmaydi — dastur `--updated` bilan o'zi ochiladi (`customFinishPage`).
+  Shu sababli **1.5.0 va undan eski** dasturlardan birinchi yangilanish ham (ular
+  o'rnatgichni oynali ishga tushiradi) hech narsa bosmasdan tugaydi va dastur o'zi
+  qayta ochiladi. 1.5.1 dan keyingilari umuman oynasiz.
 
 Yangilanish **dev rejimida ishlamaydi** (`app.isPackaged === false`) — bu
 kutilgan holat, tekshirganda sabab ekranda ko'rsatiladi.

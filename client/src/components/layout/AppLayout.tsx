@@ -8,8 +8,7 @@ import Sidebar from './Sidebar';
 import MobileNavigation from './MobileNavigation';
 import CommandPalette from '../ui/CommandPalette';
 import ConnectionBanner from '../ui/ConnectionBanner';
-import NativeUpdateBanner from '../ui/NativeUpdateBanner';
-import DesktopUpdateNotice from '../ui/DesktopUpdateNotice';
+import { registerUpdateSlot } from '../ui/updateSlot';
 import ShortcutsHelp from '../ui/ShortcutsHelp';
 import SheetGestures from '../ui/SheetGestures';
 import { NotificationsProvider } from '../../context/NotificationsContext';
@@ -166,9 +165,9 @@ const AppLayout = () => {
             {/* Ulanish/sinxronizatsiya holati — faqat aytadigan gap bo'lganda
                 ko'rinadi, normal ish holatida ekran toza qoladi */}
             <ConnectionBanner />
-            {/* Android ilova (APK) eskirgan bo'lsa — bir martalik yangilash taklifi */}
-            <NativeUpdateBanner />
-            <DesktopUpdateNotice />
+            {/* Dastur yangilanishi (Windows/Android) shu joyda ko'rinadi. Xabarning o'zi
+                ilova ildizida (AppUpdates): kirish sahifasida ham, istalgan rolda ham */}
+            <div ref={registerUpdateSlot} className="app-update-slot" />
             <Content id="workspace-main" tabIndex={-1} className="page-container" style={{ position: 'relative', zIndex: 1 }}>
               {/* Sahifa darajasidagi xato chegarasi: bitta sahifadagi render
                   xatosi yon menyu va sarlavhani O'LDIRMAYDI — kassir boshqa

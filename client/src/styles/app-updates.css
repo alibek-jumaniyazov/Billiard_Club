@@ -1,0 +1,82 @@
+/* Dastur yangilanishi (components/ui/AppUpdates.tsx) */
+
+/* Ish joyida sarlavha ostidagi joy — xabar bo'lmasa joy egallamaydi */
+.app-update-slot:empty {
+  display: none;
+}
+
+.app-update .app-update__progress {
+  display: block;
+  margin: 4px 0 2px;
+}
+
+.app-update .app-update__hint {
+  margin-top: 4px;
+  opacity: 0.85;
+}
+
+.app-update .app-update__countdown {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ish joyidan tashqarida (kirish sahifasi, obuna bloki): ekran burchagida suzib turadi */
+.app-update-float {
+  position: fixed;
+  z-index: 990; /* modal oynalar (1000) va xabarlar (toast) ostida */
+  right: 20px;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  width: min(440px, calc(100vw - 40px));
+  display: grid;
+  gap: 10px;
+  animation: app-update-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.app-update-float__card {
+  border-radius: 14px;
+  background: var(--bg-elevated, #fffdf9);
+  box-shadow:
+    0 18px 48px rgba(0, 0, 0, 0.28),
+    0 2px 8px rgba(0, 0, 0, 0.14);
+}
+
+.app-update-float__card > .ant-alert {
+  border-radius: 14px;
+}
+
+@keyframes app-update-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-update-float {
+    animation: none;
+  }
+}
+
+@media (max-width: 575px) {
+  /* Tor ekranda tugma matn ostida — matn ustuni siqilmasin (36px = belgi + oraliq) */
+  .app-update.ant-alert {
+    flex-wrap: wrap;
+  }
+
+  .app-update .ant-alert-action {
+    flex-basis: 100%;
+    margin-inline-start: 0;
+    margin-top: 10px;
+    padding-inline-start: 36px;
+  }
+
+  .app-update-float {
+    left: 12px;
+    right: 12px;
+    width: auto;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+}

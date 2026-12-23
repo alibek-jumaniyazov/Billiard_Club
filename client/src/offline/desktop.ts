@@ -19,6 +19,8 @@ export type DesktopUpdateState =
   | 'available'
   | 'downloading'
   | 'ready'
+  /** «Yangilash» bosildi: dastur yopilib, o'zi yangilanib, qayta ochilmoqda (1.5.1 dan) */
+  | 'installing'
   | 'uptodate'
   | 'error';
 
@@ -32,6 +34,11 @@ export interface DesktopUpdateStatus {
   message?: string;
   /** Foydalanuvchi o'zi boshlagan tekshiruv (menyu) — faqat shunda xabar chiqadi */
   manual?: boolean;
+  /**
+   * Dastur «barcha foydalanuvchilar uchun» (Program Files) o'rnatilgan: yangilashda
+   * Windows administrator ruxsatini so'raydi (1.5.1 dan; eski dasturda yo'q)
+   */
+  needsAdmin?: boolean;
 }
 
 /* ------------------------------------------------------------------ */
@@ -422,7 +429,10 @@ export interface DesktopBridge {
   reportPending: (count: number) => void;
   /** Yangilanishni QO'LDA tekshirish */
   checkForUpdates?: () => void;
-  /** Tayyor yangilanishni darhol o'rnatib, qayta ishga tushirish */
+  /**
+   * Tayyor yangilanishni darhol o'rnatib, qayta ishga tushirish. 1.5.1 dan: o'rnatgich
+   * oynasiz ishlaydi va dastur o'zi qayta ochiladi; tayyor bo'lmasa tekshiruv boshlanadi
+   */
   quitAndInstall?: () => void;
   /**
    * Yangilanish holatiga obuna. Qaytaradi: obunani bekor qiluvchi funksiya.

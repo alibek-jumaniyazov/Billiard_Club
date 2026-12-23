@@ -9,6 +9,7 @@ import './index.css';
 import './offline/install';
 import App from './App';
 import { BrandIntroHost } from './components/brand/BrandIntro';
+import AppUpdates from './components/ui/AppUpdates';
 import ErrorBoundary from './components/ErrorBoundary';
 import { TickerProvider } from './components/ui';
 import { AppSettingsProvider } from './context/AppSettingsContext';
@@ -32,6 +33,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
             <ConnectionProvider>
               <TickerProvider>
                 <App />
+                {/* Dastur yangilanishi (Windows/Android) — istalgan sahifada va rolda,
+                    tizimga kirmasdan ham (AppUpdates izohiga qarang) */}
+                <AppUpdates />
                 {/* Brend intro'si — butun ilova ustida, o'zi qaror qiladi va o'zi yopiladi */}
                 <BrandIntroHost />
               </TickerProvider>
